@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Proyecto: datos locales de ejecución y dependencias del frontend
+backend/data/
+frontend/node_modules/
+frontend/dist/
+
+# Artefactos de compilación de TypeScript
+*.tsbuildinfo
