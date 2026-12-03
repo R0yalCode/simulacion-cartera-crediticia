@@ -40,3 +40,16 @@ def test_faltan_columnas():
 def test_archivo_vacio():
     with pytest.raises(ErrorDominio):
         parsear_cartera_csv("")
+
+
+def test_bom_utf8_en_la_cabecera_se_acepta():
+    # Excel suele guardar CSV con BOM. El BOM no debe impedir leer las columnas.
+    texto = "\ufeffidentificador,EAD,PD,rho\nA1,1000,0.02,0.1\n"
+    assert [c.identificador for c in parsear_cartera_csv(texto)] == ["A1"]
+
+
+def test_bom_utf8_con_punto_y_coma_y_decimal_coma():
+    # El BOM tampoco debe alterar la detección del separador ';' ni la decimal coma.
+    texto = "\ufeffidentificador;EAD;PD;rho\nB1;1000,5;0,02;0,1\n"
+    c = parsear_cartera_csv(texto)[0]
+    assert c.identificador == "B1" and c.ead == 1000.5
