@@ -42,6 +42,36 @@ def test_archivo_vacio():
         parsear_cartera_csv("")
 
 
+# --- Casos de borde añadidos (ronda 2) ---------------------------------------
+
+def _errores_de(texto):
+    with pytest.raises(ValidacionCSV) as exc:
+        parsear_cartera_csv(texto)
+    return {(e["fila"], e["campo"]) for e in exc.value.errores}
+
+
+def test_pd_cero_exacto_se_rechaza():
+    assert _errores_de("identificador,EAD,PD,rho\nA1,1000,0,0.1\n") == {(2, "PD")}
+
+
+def test_pd_uno_exacto_se_rechaza():
+    assert _errores_de("identificador,EAD,PD,rho\nA1,1000,1,0.1\n") == {(2, "PD")}
+
+
+def test_rho_cero_es_valido():
+    # ρ = 0 está en el dominio [0, 1): el crédito debe cargarse.
+    c = parsear_cartera_csv("identificador,EAD,PD,rho\nA1,1000,0.02,0\n")[0]
+    assert c.rho == 0.0
+
+
+def test_ead_cero_se_rechaza():
+    assert _errores_de("identificador,EAD,PD,rho\nA1,0,0.02,0.1\n") == {(2, "EAD")}
+
+
+def test_identificador_vacio_se_rechaza():
+    assert _errores_de("identificador,EAD,PD,rho\n ,1000,0.02,0.1\n") == {(2, "identificador")}
+
+
 def test_bom_utf8_en_la_cabecera_se_acepta():
     # Excel suele guardar CSV con BOM. El BOM no debe impedir leer las columnas.
     texto = "\ufeffidentificador,EAD,PD,rho\nA1,1000,0.02,0.1\n"
@@ -53,3 +83,23 @@ def test_bom_utf8_con_punto_y_coma_y_decimal_coma():
     texto = "\ufeffidentificador;EAD;PD;rho\nB1;1000,5;0,02;0,1\n"
     c = parsear_cartera_csv(texto)[0]
     assert c.identificador == "B1" and c.ead == 1000.5
+
+
+def test_limite_de_creditos_exacto_se_acepta(monkeypatch):
+    monkeypatch.setattr("app.services.cartera_csv.MAX_CREDITOS_CSV", 2)
+    texto = "identificador,EAD,PD,rho\nA1,1,0.1,0.1\nA2,1,0.1,0.1\n"
+    assert len(parsear_cartera_csv(texto)) == 2
+
+
+def test_limite_de_creditos_superado_se_rechaza(monkeypatch):
+    monkeypatch.setattr("app.services.cartera_csv.MAX_CREDITOS_CSV", 2)
+    texto = "identificador,EAD,PD,rho\nA1,1,0.1,0.1\nA2,1,0.1,0.1\nA3,1,0.1,0.1\n"
+    with pytest.raises(ErrorDominio, match="máximo de 2"):
+        parsear_cartera_csv(texto)
+
+
+def test_tamano_maximo_de_bytes_se_rechaza(monkeypatch):
+    monkeypatch.setattr("app.services.cartera_csv.MAX_BYTES_CSV", 40)
+    texto = "identificador,EAD,PD,rho\nA1,1000,0.02,0.1\n"
+    with pytest.raises(ErrorDominio, match="tamaño máximo"):
+        parsear_cartera_csv(texto)
