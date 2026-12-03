@@ -74,3 +74,44 @@ def test_validacion_perdida_esperada_aprueba():
 def test_entradas_invalidas_bloquean(pd, rho, ead):
     with pytest.raises(ErrorDominio):
         simular(ead, pd, rho, 100, 1, SEV)
+
+
+# --- Casos límite y reproducibilidad (ronda 2) --------------------------------
+
+def test_semillas_distintas_dan_resultados_distintos():
+    ead, pd, rho = _vectores()
+    a = simular(ead, pd, rho, 2000, 11, SEV)
+    b = simular(ead, pd, rho, 2000, 12, SEV)
+    assert not np.array_equal(a.perdidas, b.perdidas)
+
+
+def test_pd_muy_cercana_a_uno_casi_todos_incumplen():
+    # Con PD = 1 − 1e-9 el umbral Φ⁻¹(PD) ≈ 5,99: casi todos los escenarios son incumplimiento.
+    ead = np.full(4, 1.0)
+    pd = np.full(4, 1.0 - 1e-9)
+    rho = np.full(4, 0.5)
+    r = simular(ead, pd, rho, 3000, 5, SEV)
+    assert np.all(np.isfinite(r.perdidas))
+    assert r.incumplimientos_por_credito.min() / r.escenarios > 0.999
+
+
+def test_rho_muy_cercano_a_uno_produce_valores_finitos():
+    ead, pd, _ = _vectores(10)
+    rho = np.full(10, 1.0 - 1e-12)
+    r = simular(ead, pd, rho, 2000, 6, SEV)
+    assert np.all(np.isfinite(r.perdidas))
+    assert np.all(r.perdidas >= 0)
+
+
+def test_correlacion_extrema_engorda_la_cola_sin_cambiar_la_media():
+    # La PD marginal y la severidad no cambian con ρ, así que E[L] es igual.
+    # Con ρ alto los incumplimientos se agrupan y el VaR al 99 % sube.
+    n = 50
+    ead = np.full(n, 1.0)
+    pd = np.full(n, 0.05)
+    baja = simular(ead, pd, np.zeros(n), 20_000, 21, SEV)
+    alta = simular(ead, pd, np.full(n, 0.9), 20_000, 21, SEV)
+    assert abs(alta.perdidas.mean() - baja.perdidas.mean()) < 0.05 * baja.perdidas.mean()
+    var_baja = np.quantile(baja.perdidas, 0.99)
+    var_alta = np.quantile(alta.perdidas, 0.99)
+    assert var_alta > var_baja * 1.5
