@@ -14,7 +14,10 @@ Estado: primera fase. Parámetros de severidad Johnson SU **no calibrados** (val
 - `Y = ξ + λ·sinh((Z_LGD − γ)/δ)` con `λ > 0`, `δ > 0` (Johnson SU).
 - `LGD = 1/(1 + exp(−Y))`, que sitúa la LGD en `[0, 1]`.
 - Supuesto de independencia: `Z_LGD` es una normal independiente por crédito y escenario, distinta de `Z` y de `ε_i`.
-- Saturación numérica: para `|Y|` grande la logística vale exactamente 0 o 1 en coma flotante. Con los valores de arranque (λ = δ = 1) esto ocurre para `|z|` aproximadamente mayor que 4. Un parámetro calibrado distinto cambiará ese umbral.
+- Saturación numérica: para `|Y|` grande la logística vale exactamente 0 o 1 en coma flotante. La saturación es **asimétrica**. Con los valores de arranque (ξ = γ = 0, λ = δ = 1, así que `Y = sinh(z)`):
+  - Cola superior: `LGD = 1,0` exacto para `z ≳ 4,3`. En `z = 4` la LGD aún difiere de 1 en unos 10⁻¹².
+  - Cola inferior: `LGD` sólo llega a `0,0` exacto para `z ≲ −8` (en `z = −7` vale aproximadamente 7·10⁻²³⁹). Para `z = −4` vale aproximadamente 1,4·10⁻¹².
+  Un parámetro calibrado distinto cambiará estos umbrales. Las pruebas `backend/tests/test_modelo_casos_manuales.py` fijan este comportamiento.
 
 ## 3. Pérdidas
 
