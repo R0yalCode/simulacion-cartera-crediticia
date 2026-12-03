@@ -226,3 +226,6 @@ __marimo__/
 backend/data/
 frontend/node_modules/
 frontend/dist/
+
+# Artefactos de compilación de TypeScript
+*.tsbuildinfo
