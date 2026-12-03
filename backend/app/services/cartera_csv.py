@@ -26,6 +26,8 @@ def _leer_numero(texto: str, decimal_coma: bool) -> float:
 def parsear_cartera_csv(contenido: str) -> list[Credito]:
     if len(contenido.encode("utf-8")) > MAX_BYTES_CSV:
         raise ErrorDominio(f"El archivo supera el tamaño máximo de {MAX_BYTES_CSV} bytes.")
+    # Excel guarda CSV con BOM UTF-8; el BOM no forma parte del primer nombre de columna.
+    contenido = contenido.removeprefix("\ufeff")
     primera = contenido.splitlines()[0] if contenido.strip() else ""
     if not primera:
         raise ErrorDominio("El archivo CSV está vacío.")
