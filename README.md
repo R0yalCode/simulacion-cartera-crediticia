@@ -13,6 +13,12 @@ Aplicación web para calcular pérdidas agregadas de una cartera de créditos me
 - Python 3.12 o superior con `venv`.
 - Node.js 20 o superior y npm.
 
+En Debian o Ubuntu, `python3 -m venv` requiere el paquete del sistema. Sin él falla con `ensurepip is not available`:
+
+```bash
+sudo apt install python3-venv
+```
+
 ## Backend
 
 ```bash
