@@ -92,3 +92,18 @@ def test_histograma_y_ecdf_son_consistentes():
     e = ecdf(perdidas, 100)
     assert e["probabilidad_acumulada"][-1] == pytest.approx(1.0)
     assert all(a <= b for a, b in zip(e["perdida"], e["perdida"][1:]))
+
+
+def test_convergencia_es_siempre_mayor_o_igual_que_var():
+    rng = np.random.default_rng(8)
+    perdidas = rng.lognormal(mean=0.0, sigma=0.8, size=8000)
+    c = convergencia(perdidas, 0.99, puntos=25)
+    assert all(es >= v - 1e-12 for es, v in zip(c["expected_shortfall"], c["var"]))
+
+
+def test_convergencia_usa_prefijos_exactos_de_la_muestra():
+    rng = np.random.default_rng(4)
+    perdidas = rng.uniform(size=3000)
+    c = convergencia(perdidas, 0.95, puntos=8)
+    for t, el in zip(c["escenarios"], c["perdida_esperada"]):
+        assert el == pytest.approx(perdidas[:t].mean(), abs=1e-12)
