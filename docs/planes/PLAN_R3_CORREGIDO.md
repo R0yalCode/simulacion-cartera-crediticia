@@ -4,7 +4,7 @@
 |---|---|
 | Proyecto | `simulacion-cartera-crediticia` |
 | Base | `main` en `9ff375b`; referencia: `AUDITORIA_Y_PLAN_MODERNIZACION_LIQUID_GLASS.md` (sin versionar, se conserva intacto) |
-| Versión del plan | 6.1 (2026-12-08): reglas de coautoría alineadas con la política local v3.1 (§2.3, §2.4, §2.10, §7, §8.2.14, §9). El resto de la versión 6 no cambia |
+| Versión del plan | 6.2 (2026-12-09): D8 revisada (tema Liquid Glass claro) y revisión A1-R1. El resto de la versión 6.1 no cambia |
 | Estado | **Aprobado** por R0yalCode el 2026-12-08 («AUTORIZO LA IMPLEMENTACIÓN DEL PLAN R3, VERSIÓN 6»). El avance de cada tarea se registra en la bitácora local, no en este documento |
 | Ubicación definitiva (D12) | `docs/planes/PLAN_R3_CORREGIDO.md`. Es viable: `docs/` ya existe (`docs/metodologia/`) y `docs/planes/` se creará. Se copiará allí solo tras la autorización, en su **versión sin correos** (§2B) |
 | Condición para empezar | Cumplida el 2026-12-08 |
@@ -52,7 +52,7 @@ Convenciones:
 | D5 | Inter local | `@fontsource-variable/inter`, sin peticiones a terceros |
 | D6 | Simulación como inicio | La ruta `/` muestra la simulación; el Panel sigue en el menú |
 | D7 | Exportación CSV por su utilidad | Dos unidades funcionales (C15 y C16, §6.3), cada una con su uso concreto |
-| D8 | Tema oscuro Liquid Glass | Solo oscuro |
+| D8 | Tema Liquid Glass **claro** (revisado por R0yalCode el 2026-12-09; sustituye al tema oscuro aprobado el 2026-12-08) | Solo claro. Se implementa como revisión A1-R1 de A1 (Dan-San837) y revisión A7-R1 de las gráficas (7777-C); conserva Inter, animaciones, componentes, API y la posición exacta de VaR y ES |
 | D9 | CTA al terminar | Sin redirección automática; botones «Ver resultados completos» y «Comparar» |
 | D10 | Conservar el trabajo anterior | No se tocan los worktrees `../r2-worktrees/*`, las ramas R2, el documento de auditoría ni los registros existentes. La bitácora solo recibe **filas nuevas** de R3 |
 | D11 | E[L]: cerrada sin cambios de código | **Cerrada** (R0yalCode, 2026-12-08). No se modifican el motor, el LCG ni el cálculo de referencia de E[L]. El solapamiento se documenta como **nota técnica** en C11 (§6.3). La evidencia está en §4.4 y en `R3_verificaciones/d11/INFORME_D11.md`; C6 la automatiza como prueba. Ampliar los diagnósticos es trabajo **opcional posterior** y no bloquea |
@@ -403,7 +403,7 @@ Cada tarea es **una unidad funcional con sus propias pruebas y un commit**. Nota
 | 1 | A3 | Caracterización de la `SimulacionPage` actual (envío, 409 duplicada y de calidad, progreso, error) | Dan-San837 | `tests/simulacion.test.tsx` | — | M | `feature/r3-glass-ui` |
 | 1 | A1 | Tokens Liquid Glass, halos, alternativas opacas, foco, movimiento y transparencia reducidos, Inter local (D5) | Dan-San837 | `index.css`, `index.html`, `package.json`, `package-lock.json` | — | M | ídem |
 | 1 | A2 | `GlassCard` y `TarjetaMetrica`; reestilizar `Tarjeta`, `Panel`, `Alerta`, `Badges` y `Tabla` **con la misma API** | Dan-San837 | `components/ui/*`, `components/{Tarjeta,Alerta,Badges,Tabla}.tsx` | A1 | M | ídem |
-| 1 | A7 | Tema oscuro de gráficas, `COLORES`, `isAnimationActive` configurable | 7777-C | `charts/graficos.tsx` | — | S | `feature/r3-graficas` |
+| 1 | A7 | Tema de gráficas (oscuro en A7; claro en la revisión A7-R1), `COLORES`, `isAnimationActive` configurable | 7777-C | `charts/graficos.tsx` | — | S | `feature/r3-graficas` |
 | 1 | A8 | Histograma con eje numérico: VaR (continuo) y ES (discontinuo) en su valor exacto | 7777-C | `charts/graficos.tsx`, `tests/graficas.test.tsx` (nuevo) | A7 | M | ídem |
 | 1 | A10 | `/models`: `formula_latex`, `etapa`, `relaciones` + tipo `ModeloDescripcion` | Anthony-YP | `api/rutas.py` (solo `modelos()`), `tests/test_api_modelos.py` (nuevo), `types/api.ts` (solo `ModeloDescripcion`) | — | S | `feature/r3-modelos` |
 | 1 | A12 | `content/modelos.ts` (7 modelos) + pruebas: `id` coherentes con `/models`, sin «aceptación-rechazo» ni «Box–Muller», rótulo «no calibrado» | Anthony-YP | `content/modelos.ts`, `tests/modelos.test.tsx` (nuevo) | A10 | M | ídem |
@@ -794,3 +794,12 @@ Los scripts no se versionan: están fuera del repositorio. Lo que comprueban se 
 - **Cerrada** por R0yalCode el 2026-12-08, sin modificar el motor, el LCG ni el cálculo de referencia de E[L].
 - **Documentación:** nota técnica en C11, con el contenido obligatorio del §6.8.
 - **Trabajo opcional posterior** (no bloquea la implementación): ampliar el diagnóstico A a otras severidades Johnson SU y a la semilla por defecto con n ≥ 1340 y N = 1000000.
+
+## Anexo E — Revisiones de tareas por cambio de decisiones
+
+| Revisión | Tarea original | Responsable | Motivo | Alcance |
+|---|---|---|---|---|
+| A1-R1 | A1 (y componentes de A2, mismo responsable) | Dan-San837 | D8 revisada: tema Liquid Glass claro (2026-12-09) | Tokens, superficies de vidrio, capa de compatibilidad adaptada, componentes con variables neutras y tintes claros; contraste WCAG AA verificado |
+| A7-R1 | A7 (y A9, mismo responsable) | 7777-C | D8 revisada | Colores y tema de las gráficas sobre fondo claro; VaR y ES siguen en su valor exacto |
+
+Las revisiones son commits nuevos: no se modifican ni reescriben los commits de las tareas originales.
