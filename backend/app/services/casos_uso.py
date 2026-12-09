@@ -19,7 +19,6 @@ from app.config import (
     PUNTOS_ECDF,
     PUNTOS_HISTOGRAMA,
     SEVERIDAD_DEFECTO,
-    TAMANO_BLOQUE,
 )
 from app.domain.cartera import Cartera, Credito
 from app.domain.modelo import ParametrosSeveridad
@@ -28,7 +27,7 @@ from app.errores import ConflictoError, ErrorDominio, NoEncontrado
 from app.repositories.almacen import Almacen
 from app.risk import metricas
 from app.services.cartera_csv import parsear_cartera_csv
-from app.simulation.montecarlo import ResultadoSimulacion, simular
+from app.simulation.montecarlo import ResultadoSimulacion, simular, validar_capacidad_generador
 from app.validation import montecarlo as val_mc
 from app.validation.pruebas_generador import validar_generador
 
@@ -112,6 +111,7 @@ def iniciar_simulacion(almacen: Almacen, cartera_id: str, escenarios: int, confi
     _severidad(severidad)  # valida parámetros antes de registrar nada
     if not 0.0 < confianza < 1.0:
         raise ErrorDominio("El nivel de confianza debe estar en (0, 1).")
+    validar_capacidad_generador(cartera.n, escenarios)  # antes de encolar: K = N·(1+2n) ≤ 2^32
 
     configuracion = {
         "escenarios": escenarios,
@@ -167,7 +167,7 @@ def _ejecutar_simulacion(almacen: Almacen, sim_id: str, cartera: Cartera, escena
             almacen.actualizar_simulacion(sim_id, progreso=hechos / total)
 
         r: ResultadoSimulacion = simular(v["ead"], v["pd"], v["rho"], escenarios, semilla, severidad,
-                                         progreso=progreso, tamano_bloque=TAMANO_BLOQUE)
+                                         progreso=progreso)
         resultado = _calcular_resultados(r, cartera, confianza)
         resultado["tiempo_calculo_s"] = round(time.perf_counter() - inicio, 3)
         almacen.guardar_perdidas(sim_id, r.perdidas)
