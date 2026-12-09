@@ -42,3 +42,51 @@ describe("tema de las gráficas (A7)", () => {
     expect(new Set(COLORES.serie).size).toBe(COLORES.serie.length);
   });
 });
+
+// --- Histograma con eje numérico (A8) -----------------------------------------
+import { render } from "@testing-library/react";
+import { HistogramaPerdidas, datosHistograma } from "../src/charts/graficos";
+
+const ARISTAS = [0, 100, 200, 300, 400, 500];
+const CUENTAS = [40, 25, 15, 12, 8];
+
+function dibujar(var_: number, es: number) {
+  const { container } = render(<HistogramaPerdidas aristas={ARISTAS} cuentas={CUENTAS} var={var_} es={es} animado={false} ancho={600} alto={320} />);
+  const barras = [...container.querySelectorAll(".recharts-bar-rectangle path")].map((p) => {
+    const m = (p.getAttribute("d") ?? "").match(/^M\s*([\d.]+),[\d.]+\s*h\s*([\d.]+)/);
+    return m ? { x: Number(m[1]), w: Number(m[2]) } : null;
+  });
+  const lineas = [...container.querySelectorAll(".recharts-reference-line line")];
+  return { container, barras, lineas };
+}
+
+describe("histograma con eje numérico (A8)", () => {
+  it("datosHistograma: una barra por intervalo, centrada", () => {
+    expect(datosHistograma(ARISTAS, CUENTAS)[1]).toEqual({ desde: 100, hasta: 200, centro: 150, escenarios: 25 });
+    expect(() => datosHistograma([0, 1], [1, 2])).toThrow();
+  });
+
+  it("cada barra ocupa exactamente su intervalo", () => {
+    const { barras } = dibujar(330, 420);
+    expect(barras).toHaveLength(5);
+    const ancho = barras[0]!.w;
+    barras.forEach((b, i) => {
+      expect(b!.w).toBeCloseTo(ancho, 1);
+      expect(b!.x).toBeCloseTo(barras[0]!.x + i * ancho, 1);
+    });
+  });
+
+  it("VaR (continua) y ES (discontinua) se dibujan en su valor exacto, no en el centro del intervalo", () => {
+    const { barras, lineas, container } = dibujar(330, 420);
+    const izq = barras[0]!.x;
+    const der = barras[4]!.x + barras[4]!.w;
+    const px = (v: number) => izq + ((v - ARISTAS[0]) / (ARISTAS[5] - ARISTAS[0])) * (der - izq);
+    const [lv, le] = lineas;
+    expect(Number(lv.getAttribute("x1"))).toBeCloseTo(px(330), 1);       // el centro de su barra sería 350
+    expect(Number(le.getAttribute("x1"))).toBeCloseTo(px(420), 1);       // el centro de su barra sería 450
+    expect(lv.getAttribute("stroke-dasharray")).toBeNull();
+    expect(le.getAttribute("stroke-dasharray")).toBe("6 4");
+    expect(container.textContent).toContain("VaR");
+    expect(container.textContent).toContain("ES");
+  });
+});

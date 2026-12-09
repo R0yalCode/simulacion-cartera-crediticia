@@ -81,36 +81,44 @@ export function GraficoLineasNumericas({ series, ejeX, ejeY, lineasVertical = []
   );
 }
 
-/** Histograma de las pérdidas agregadas con líneas de VaR y ES sobre el intervalo que las contiene. */
-export function HistogramaPerdidas({ aristas, cuentas, var: var_, es, animado = true }: {
-  aristas: number[]; cuentas: number[]; var: number; es: number; animado?: boolean;
+/** Barras del histograma: una por intervalo [desde, hasta), centrada en su punto medio. */
+export function datosHistograma(aristas: number[], cuentas: number[]) {
+  if (aristas.length !== cuentas.length + 1) throw new Error("El histograma necesita una arista más que cuentas.");
+  return cuentas.map((c, i) => ({ desde: aristas[i], hasta: aristas[i + 1], centro: (aristas[i] + aristas[i + 1]) / 2, escenarios: c }));
+}
+
+/**
+ * Histograma de las pérdidas agregadas sobre un eje X NUMÉRICO (ronda 3, A8): cada barra ocupa
+ * exactamente su intervalo y las líneas de VaR (continua) y ES (discontinua) se dibujan en su valor
+ * exacto, no en el centro de la barra más cercana. `ancho` fija el tamaño (pruebas o exportación);
+ * sin él, la gráfica se adapta al contenedor.
+ */
+export function HistogramaPerdidas({ aristas, cuentas, var: var_, es, animado = true, alto = 320, ancho }: {
+  aristas: number[]; cuentas: number[]; var: number; es: number; animado?: boolean; alto?: number; ancho?: number;
 }) {
-  const datos = cuentas.map((c, i) => ({
-    centro: (aristas[i] + aristas[i + 1]) / 2,
-    etiqueta: fmtNumero((aristas[i] + aristas[i + 1]) / 2),
-    escenarios: c,
-  }));
-  const indiceDe = (v: number) => {
-    const i = aristas.findIndex((a, k) => v >= a && v < aristas[k + 1]);
-    return i >= 0 ? datos[i].etiqueta : datos[datos.length - 1].etiqueta;
-  };
-  return (
-    <ResponsiveContainer width="100%" height={320}>
-      <BarChart data={datos} margin={{ top: 24, right: 24, bottom: 36, left: 16 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={TEMA_GRAFICO.rejilla} vertical={false} />
-        <XAxis dataKey="etiqueta" tick={{ ...EJE, fontSize: 10 }} interval="preserveStartEnd" minTickGap={24}
-          label={{ value: "Pérdida agregada L (unidades monetarias)", position: "insideBottom", offset: -18, ...ROTULO }} />
-        <YAxis tick={EJE} width={70} tickFormatter={(v) => fmtNumero(Number(v))}
-          label={{ value: "Escenarios", angle: -90, position: "insideLeft", ...ROTULO }} />
-        <Tooltip {...TEMA_GRAFICO.tooltip} formatter={(v: unknown) => fmtNumero(Number(v))} labelFormatter={(l) => `Centro del intervalo: ${l}`} />
-        <Bar dataKey="escenarios" fill={COLORES.primario} radius={[2, 2, 0, 0]} isAnimationActive={animado} />
-        <ReferenceLine x={indiceDe(var_)} stroke={COLORES.var} strokeWidth={2}
-          label={{ value: `VaR ${fmtNumero(var_)}`, position: "top", fill: COLORES.var, fontSize: 12 }} />
-        <ReferenceLine x={indiceDe(es)} stroke={COLORES.es} strokeWidth={2} strokeDasharray="6 4"
-          label={{ value: `ES ${fmtNumero(es)}`, position: "insideTopRight", fill: COLORES.es, fontSize: 12 }} />
-      </BarChart>
-    </ResponsiveContainer>
+  const datos = datosHistograma(aristas, cuentas);
+  const dominio: [number, number] = [aristas[0], aristas[aristas.length - 1]];
+  const grafico = (
+    <BarChart width={ancho} height={ancho ? alto : undefined} data={datos} barCategoryGap={0} margin={{ top: 24, right: 24, bottom: 36, left: 16 }}>
+      <CartesianGrid strokeDasharray="3 3" stroke={TEMA_GRAFICO.rejilla} vertical={false} />
+      <XAxis type="number" dataKey="centro" domain={dominio} allowDataOverflow tick={{ ...EJE, fontSize: 10 }} tickCount={6}
+        tickFormatter={(v) => fmtNumero(Number(v))}
+        label={{ value: "Pérdida agregada L (unidades monetarias)", position: "insideBottom", offset: -18, ...ROTULO }} />
+      <YAxis tick={EJE} width={70} tickFormatter={(v) => fmtNumero(Number(v))}
+        label={{ value: "Escenarios", angle: -90, position: "insideLeft", ...ROTULO }} />
+      <Tooltip {...TEMA_GRAFICO.tooltip} formatter={(v: unknown) => fmtNumero(Number(v))}
+        labelFormatter={(_l, carga) => {
+          const d = carga?.[0]?.payload as { desde: number; hasta: number } | undefined;
+          return d ? `Pérdida en [${fmtNumero(d.desde)}, ${fmtNumero(d.hasta)})` : "";
+        }} />
+      <Bar dataKey="escenarios" name="Escenarios" fill={COLORES.primario} stroke="#070b14" strokeWidth={1} isAnimationActive={animado} />
+      <ReferenceLine x={var_} stroke={COLORES.var} strokeWidth={2} ifOverflow="extendDomain"
+        label={{ value: `VaR ${fmtNumero(var_)}`, position: "top", fill: COLORES.var, fontSize: 12 }} />
+      <ReferenceLine x={es} stroke={COLORES.es} strokeWidth={2} strokeDasharray={TEMA_GRAFICO.trazoReferencia} ifOverflow="extendDomain"
+        label={{ value: `ES ${fmtNumero(es)}`, position: "insideTopRight", fill: COLORES.es, fontSize: 12 }} />
+    </BarChart>
   );
+  return ancho ? grafico : <ResponsiveContainer width="100%" height={alto}>{grafico}</ResponsiveContainer>;
 }
 
 export function GraficoBarras({ datos, claves, ejeX, alto = 260, lineasHorizontales = [], formatoY = (v: number) => fmtDecimal(v, 2), animado = true }: {
