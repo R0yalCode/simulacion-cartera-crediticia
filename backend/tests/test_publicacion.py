@@ -73,10 +73,11 @@ def test_progreso_en_sqlite_limitado(entorno, monkeypatch):
     escrituras = []
     original = almacen.actualizar_simulacion
     monkeypatch.setattr(almacen, "actualizar_simulacion", lambda sim_id, **c: (escrituras.append(c), original(sim_id, **c)))
-    _ejecutar(entorno, RegistroProgreso(), escenarios=50_000)
+    _, _, sim_id = _ejecutar(entorno, RegistroProgreso(), escenarios=50_000)
     progreso = [c for c in escrituras if set(c) == {"progreso"}]
     assert len(progreso) <= 3                        # ≤ 1 por segundo en una ejecución de pocos segundos (frente a 1 por bloque)
-    assert escrituras[-1]["estado"] == "completada" and escrituras[-1]["progreso"] == 1.0
+    final = almacen.obtener_simulacion(sim_id)       # el estado final se escribe con una transición condicional (B3)
+    assert final["estado"] == "completada" and final["progreso"] == 1.0
 
 
 def test_fallo_del_motor_publica_fin_fallida(entorno, monkeypatch):

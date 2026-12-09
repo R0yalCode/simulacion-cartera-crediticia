@@ -1,6 +1,11 @@
 """Rutas REST de la primera fase. Todo cálculo ocurre en el backend."""
 
+import asyncio
+import json
+import time
+
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.schemas import CargaCSV, CreacionSintetica, SimulacionIn, ValidacionIn
 from app.config import ALFA_SIGNIFICANCIA, CONFIANZA_DEFECTO, SEVERIDAD_DEFECTO, SEMILLA_DEFECTO
@@ -68,6 +73,73 @@ def listar_simulaciones(request: Request):
 @router.get("/simulations/{sim_id}")
 def estado_simulacion(sim_id: str, request: Request):
     return cu.obtener_simulacion(_almacen(request), sim_id)
+
+
+# Seguimiento en vivo (ronda 3, B2) --------------------------------------------------
+# El flujo SSE lee el registro en memoria (services/casos_uso.registro_progreso): exige un único
+# proceso de Uvicorn. Es asíncrono para no ocupar un hilo del servidor por cliente conectado.
+INTERVALO_SONDEO_S = 0.1
+INTERVALO_LATIDO_S = 15.0
+REINTENTO_MS = 2000
+
+
+def _evento(tipo: str, datos: str, version: int | None = None) -> str:
+    cabecera = f"id: {version}\n" if version is not None else ""
+    return f"{cabecera}event: {tipo}\ndata: {datos}\n\n"
+
+
+@router.post("/simulations/{sim_id}/cancel", status_code=202)
+def cancelar(sim_id: str, request: Request):
+    return cu.cancelar_simulacion(_almacen(request), sim_id)
+
+
+@router.get("/simulations/{sim_id}/progress")
+def progreso(sim_id: str, request: Request):
+    return cu.progreso_simulacion(_almacen(request), sim_id)
+
+
+@router.get("/simulations/{sim_id}/stream")
+async def flujo(sim_id: str, request: Request):
+    almacen = _almacen(request)
+    if await asyncio.to_thread(almacen.obtener_simulacion, sim_id) is None:
+        cu.progreso_simulacion(almacen, sim_id)  # lanza NoEncontrado → 404
+    registro = cu.registro_progreso()
+
+    async def eventos():
+        yield f"retry: {REINTENTO_MS}\n\n"
+        version_enviada, estado_enviado, ultimo_envio = 0, None, time.monotonic()
+        while not await request.is_disconnected():
+            lectura = registro.leer(sim_id)
+            if lectura is None:
+                # Fuera del registro: terminada hace tiempo o servidor reiniciado → estado desde SQLite.
+                sim = await asyncio.to_thread(almacen.obtener_simulacion, sim_id)
+                if sim["estado"] in cu.ESTADOS_TERMINALES:
+                    yield _evento("fin", json.dumps(cu.evento_fin_desde_almacen(sim), ensure_ascii=False))
+                    return
+                if sim["estado"] != estado_enviado:
+                    estado_enviado = sim["estado"]
+                    yield _evento("estado", json.dumps({"estado": estado_enviado}))
+                    ultimo_envio = time.monotonic()
+            else:
+                if lectura.datos and json.loads(lectura.datos)["version"] > version_enviada:
+                    version_enviada = json.loads(lectura.datos)["version"]
+                    yield _evento("progreso", lectura.datos, version_enviada)
+                    ultimo_envio = time.monotonic()
+                elif not lectura.datos and estado_enviado is None:
+                    sim = await asyncio.to_thread(almacen.obtener_simulacion, sim_id)
+                    estado_enviado = sim["estado"]
+                    yield _evento("estado", json.dumps({"estado": estado_enviado}))
+                    ultimo_envio = time.monotonic()
+                if lectura.fin:
+                    yield _evento("fin", lectura.fin, lectura.version)
+                    return
+            if time.monotonic() - ultimo_envio >= INTERVALO_LATIDO_S:
+                yield ": latido\n\n"
+                ultimo_envio = time.monotonic()
+            await asyncio.sleep(INTERVALO_SONDEO_S)
+
+    return StreamingResponse(eventos(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/simulations/{sim_id}/results")
