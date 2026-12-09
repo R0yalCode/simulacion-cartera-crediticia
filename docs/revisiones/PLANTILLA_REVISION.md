@@ -5,7 +5,7 @@
 | Tarea | <ID> (ciclo <B/C>, ola <n>) |
 | Responsable asignado | <usuario de GitHub, o «integrante del equipo» si no ha consentido mostrar su identidad> |
 | Implementación técnica | Claude Code, de forma centralizada desde el equipo de R0yalCode |
-| Rama · commit(s) | `<rama>` · `<hash>` |
+| Rama · commit(s) | `<rama>` · propuesta `<hash>` · cierre `<hash>` |
 | Archivos | `<archivo>`, … |
 | Estado | Pendiente de revisión del responsable · Revisada con observaciones · Revisada y conforme · Sin revisión del responsable |
 | Pull request | <enlace, si se usa GitHub; si no, «no aplica»> |
@@ -23,9 +23,9 @@
 
 ## 3. Revisión del responsable (solo hechos reales)
 
-| Fecha | Medio | Qué revisó | Pruebas que ejecutó en su equipo (con la salida adjunta) |
-|---|---|---|---|
-| | | | |
+| Fecha | Medio | Hash revisado | Qué revisó | Pruebas que ejecutó en su equipo (archivo en `evidencias/`) |
+|---|---|---|---|---|
+| | | | | |
 
 ### Observaciones
 
