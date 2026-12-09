@@ -3,6 +3,7 @@ import type {
   CreditosPagina,
   ErrorApi,
   Modelos,
+  ProgresoSimulacion,
   ResultadosSimulacion,
   Severidad,
   Simulacion,
@@ -62,6 +63,11 @@ export const api = {
     severidad: Severidad;
     aceptar_advertencia_calidad: boolean;
   }) => peticion<Simulacion>("/simulations", json(cuerpo)),
+
+  // Seguimiento en vivo y cancelación (ronda 3, B4; los endpoints los implementan B2 y B3).
+  progreso: (id: string) => peticion<ProgresoSimulacion>(`/simulations/${id}/progress`),
+  cancelar: (id: string) => peticion<Simulacion>(`/simulations/${id}/cancel`, { method: "POST" }),
+  urlStream: (id: string) => `${BASE}/simulations/${encodeURIComponent(id)}/stream`,
 
   modelos: () => peticion<Modelos>("/models"),
   validar: (semilla: number, muestra: number) =>
