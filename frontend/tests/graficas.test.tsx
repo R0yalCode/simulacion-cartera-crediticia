@@ -12,9 +12,10 @@ const lum = (c: RGB) => {
 };
 const contraste = (a: RGB, b: RGB) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-// Vidrio N1 (blanco al 6 %) sobre las tres zonas del fondo: base #070b14, halo índigo 35 % y halo verde azulado 30 %.
-const BASE = hex("#070b14");
-const N1 = [BASE, mezcla([67, 56, 202], 0.35, BASE), mezcla([15, 118, 110], 0.3, BASE)].map((z) => mezcla([255, 255, 255], 0.06, z));
+// Vidrio N1 claro (blanco al 72 %) sobre las tres zonas del fondo: base #f4f7fb, halo índigo 18 % y halo verde azulado 14 %
+// (mismos valores que index.css del tema claro, revisión A1-R1).
+const BASE = hex("#f4f7fb");
+const N1 = [BASE, mezcla([99, 102, 241], 0.18, BASE), mezcla([20, 184, 166], 0.14, BASE)].map((z) => mezcla([255, 255, 255], 0.72, z));
 const peor = (c: string) => Math.min(...N1.map((s) => contraste(hex(c), s)));
 
 describe("tema de las gráficas (A7)", () => {
@@ -23,8 +24,8 @@ describe("tema de las gráficas (A7)", () => {
     expect(COLORES.serie).toHaveLength(6);
   });
 
-  it("colores del §8.5 del plan", () => {
-    expect(COLORES).toMatchObject({ primario: "#818cf8", var: "#f87171", es: "#fbbf24", el: "#2dd4bf", incumplimiento: "#c084fc", cola: "#fb7185", referencia: "#a9b4c8" });
+  it("colores del tema claro (revisión A7-R1, iguales a los tokens --color-lg-serie-*)", () => {
+    expect(COLORES).toMatchObject({ primario: "#6366f1", var: "#dc2626", es: "#b45309", el: "#0d9488", incumplimiento: "#9333ea", cola: "#e11d48", referencia: "#5b6577" });
   });
 
   it("todas las series tienen al menos 3:1 sobre el vidrio N1 (objetos gráficos)", () => {
@@ -35,7 +36,8 @@ describe("tema de las gráficas (A7)", () => {
   it("el texto de ejes y rótulos cumple 4,5:1", () => {
     expect(peor(TEMA_GRAFICO.textoEje)).toBeGreaterThanOrEqual(4.5);
     expect(peor(TEMA_GRAFICO.textoRotulo)).toBeGreaterThanOrEqual(4.5);
-    expect(contraste(hex("#e8eef8"), hex("#161a22"))).toBeGreaterThanOrEqual(7);   // tooltip
+    expect(contraste(hex("#0f172a"), hex("#ffffff"))).toBeGreaterThanOrEqual(7);   // tooltip
+    expect(JSON.stringify(TEMA_GRAFICO)).not.toMatch(/#161a22|#e8eef8|rgb\(255 255 255/);   // sin restos del tema oscuro
   });
 
   it("las series de la serie múltiple son distintas entre sí", () => {
