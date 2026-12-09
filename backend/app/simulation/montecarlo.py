@@ -9,6 +9,13 @@ Por cada escenario s se consumen 1 + 2n uniformes, en este orden fijo:
 Como el consumo es secuencial y por escenario, el resultado no depende del tamaño de bloque.
 Total consumido por una simulación: K = N·(1+2n) uniformes de una única instancia del LCG.
 
+Capacidad del generador: el LCG tiene periodo completo m = 2^32, así que una simulación solo
+usa valores distintos del ciclo si K = N·(1+2n) ≤ 2^32; por encima reutilizaría uniformes (en
+posiciones desalineadas, porque 1+2n es impar) y la muestra dejaría de ser independiente. Esas
+configuraciones se rechazan. Un periodo completo NO demuestra independencia estadística: solo
+garantiza que no se repite ningún valor; la calidad se evalúa, de forma limitada, con las pruebas
+χ², KS y Ljung–Box del generador.
+
 Observador (opcional): tras cada bloque recibe (hechos, total, pérdidas[:hechos], n_inc[:hechos])
 como vistas de SOLO LECTURA; no recibe el generador, así que no puede alterar la secuencia ni la
 muestra. Si lanza una excepción, la simulación se detiene y la excepción se propaga.
@@ -23,7 +30,7 @@ from scipy.stats import norm
 from app.domain.modelo import ParametrosSeveridad, lgd_desde_normal, umbral_incumplimiento
 from app.errores import ErrorDominio
 from app.generators.lcg import LCG
-from app.config import BLOQUE_MAXIMO, BLOQUE_MINIMO, PRESUPUESTO_UNIFORMES_BLOQUE
+from app.config import BLOQUE_MAXIMO, BLOQUE_MINIMO, LCG_M, PRESUPUESTO_UNIFORMES_BLOQUE
 
 Observador = Callable[[int, int, np.ndarray, np.ndarray], None]
 
@@ -34,6 +41,26 @@ class ResultadoSimulacion:
     n_incumplimientos: np.ndarray              # número de defaults por escenario, (N,)
     incumplimientos_por_credito: np.ndarray    # conteo de defaults por crédito, (n,)
     escenarios: int
+
+
+def uniformes_necesarios(n: int, escenarios: int) -> int:
+    """K = N·(1+2n): uniformes que consume simular() con n créditos y N escenarios."""
+    return escenarios * (1 + 2 * n)
+
+
+def maximo_escenarios(n: int) -> int:
+    """Mayor N con N·(1+2n) ≤ 2^32 (periodo del LCG)."""
+    return LCG_M // (1 + 2 * n)
+
+
+def validar_capacidad_generador(n: int, escenarios: int) -> None:
+    """Rechaza las configuraciones que agotarían el periodo del LCG (K > 2^32)."""
+    if uniformes_necesarios(n, escenarios) > LCG_M:
+        raise ErrorDominio(
+            f"La simulación necesita {uniformes_necesarios(n, escenarios)} números del generador "
+            f"(N·(1+2n) con N = {escenarios} escenarios y n = {n} créditos) y el periodo del LCG es "
+            f"2^32 = {LCG_M}. Con {n} créditos el máximo es {maximo_escenarios(n)} escenarios."
+        )
 
 
 def tamano_bloque_adaptativo(n: int) -> int:
@@ -72,6 +99,7 @@ def simular(
         raise ErrorDominio("Cada ρ debe estar en [0, 1).")
     if np.any(~(ead > 0)):
         raise ErrorDominio("Cada EAD debe ser positiva.")
+    validar_capacidad_generador(n, escenarios)
 
     if tamano_bloque is None:
         tamano_bloque = tamano_bloque_adaptativo(n)

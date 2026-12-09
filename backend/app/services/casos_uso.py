@@ -27,7 +27,7 @@ from app.errores import ConflictoError, ErrorDominio, NoEncontrado
 from app.repositories.almacen import Almacen
 from app.risk import metricas
 from app.services.cartera_csv import parsear_cartera_csv
-from app.simulation.montecarlo import ResultadoSimulacion, simular
+from app.simulation.montecarlo import ResultadoSimulacion, simular, validar_capacidad_generador
 from app.validation import montecarlo as val_mc
 from app.validation.pruebas_generador import validar_generador
 
@@ -111,6 +111,7 @@ def iniciar_simulacion(almacen: Almacen, cartera_id: str, escenarios: int, confi
     _severidad(severidad)  # valida parámetros antes de registrar nada
     if not 0.0 < confianza < 1.0:
         raise ErrorDominio("El nivel de confianza debe estar en (0, 1).")
+    validar_capacidad_generador(cartera.n, escenarios)  # antes de encolar: K = N·(1+2n) ≤ 2^32
 
     configuracion = {
         "escenarios": escenarios,
