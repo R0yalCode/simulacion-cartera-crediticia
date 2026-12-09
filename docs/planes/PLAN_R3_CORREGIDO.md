@@ -4,7 +4,7 @@
 |---|---|
 | Proyecto | `simulacion-cartera-crediticia` |
 | Base | `main` en `9ff375b`; referencia: `AUDITORIA_Y_PLAN_MODERNIZACION_LIQUID_GLASS.md` (sin versionar, se conserva intacto) |
-| Versión del plan | 6 (2026-12-08): D11 cerrada sin cambios de código, con nota técnica en C11; diagnósticos adicionales como trabajo opcional posterior |
+| Versión del plan | 6.1 (2026-12-08): reglas de coautoría alineadas con la política local v3.1 (§2.3, §2.4, §2.10, §7, §8.2.14, §9). El resto de la versión 6 no cambia |
 | Estado | **Aprobado** por R0yalCode el 2026-12-08 («AUTORIZO LA IMPLEMENTACIÓN DEL PLAN R3, VERSIÓN 6»). El avance de cada tarea se registra en la bitácora local, no en este documento |
 | Ubicación definitiva (D12) | `docs/planes/PLAN_R3_CORREGIDO.md`. Es viable: `docs/` ya existe (`docs/metodologia/`) y `docs/planes/` se creará. Se copiará allí solo tras la autorización, en su **versión sin correos** (§2B) |
 | Condición para empezar | Cumplida el 2026-12-08 |
@@ -65,14 +65,14 @@ Convenciones:
 1. **Ejecución centralizada.** Claude Code implementa desde el equipo de R0yalCode, en ramas locales `feature/r3-*`.
 2. **Author y Committer: R0yalCode**, con la identidad Git ya configurada en el repositorio. No se usa `--author`, no se toca la configuración global y no se alteran las identidades registradas.
 3. **Coautoría.** Formato y correspondencias según §2A, que prevalece sobre cualquier otra indicación de este plan.
-   - Cada commit de una tarea asignada a Dan-San837, BrTrl3, 7777-C o Anthony-YP lleva el trailer `Co-authored-by` del responsable de esa tarea.
+   - El responsable de una tarea asignada a Dan-San837, BrTrl3, 7777-C o Anthony-YP es el candidato a coautor de su commit, pero **ser responsable no equivale a haber contribuido**: el trailer solo se añade con contribución sustancial registrada (§2.4) y autorización de privacidad (§2.10).
    - Lleva varias líneas `Co-authored-by` solo si varios integrantes hicieron contribuciones sustanciales al mismo commit.
    - Nunca se añaden coautores de forma automática.
    - Las tareas de R0yalCode y los merges de integración no llevan coautor, salvo que haya una contribución sustancial registrada.
 4. **Participación verificable antes del commit.** El trailer de cada coautor solo se añade si ese integrante ha hecho, sobre ese commit, al menos una de estas cosas: revisión técnica del diff, validación de las pruebas de aceptación, una corrección o una decisión de diseño documentada. La misma regla vale para un segundo coautor.
    - **Mecanismo:** R0yalCode le entrega el diff de la tarea (`git diff develop...feature/r3-x -- <archivos>`) y la salida de las pruebas. El responsable devuelve su revisión o conformidad.
    - La bitácora registra: tipo de participación, fecha, medio y observaciones atendidas.
-   - **Si no hay participación registrada, el commit no se crea** (la tarea queda «Pendiente de validación»). No se añaden trailers a posteriori, porque la política prohíbe reescribir commits.
+   - **Si no hay contribución registrada, el commit se crea igualmente, sin trailer** (política v3.1 §2.7). No se reescribe el historial para añadir coautores después: ese commit queda sin coautoría.
 5. **Claude Code** no figura como autor, committer ni coautor.
 6. **Control.** R0yalCode conserva el control de commits, merges a `develop`, `develop → main` y publicación en GitHub. Claude no hace `push` ni merges a `main`, y pide confirmación antes de cada merge a `develop`.
 7. **Política local.** La v2 (§2.3) prescribe `--author` del responsable, lo que contradice este procedimiento. Se propone la **v3**: el borrador está en `POLITICA_LOCAL_v3_PROPUESTA.md`, sin correos. Al aplicarla se copia la tabla de identidades de la v2 sin cambios, y la v2 se conserva como `.git/LOCAL_TEAM_POLICY.md.anterior-v2`. Solo se aplica tras la autorización.
@@ -97,11 +97,11 @@ Convenciones:
      2. tu aprobación para usarla en lugar del correo registrado.
 
      No se puede comprobar desde aquí que la persona detrás de cada cuenta sea el integrante; solo que la cuenta existe y colabora en el repositorio.
-10. **Condición previa de privacidad (decisión 6 de R0yalCode).** No se crea **ningún commit** con el trailer de un integrante hasta que conste **una** de estas dos cosas:
+10. **Autorización de privacidad (decisión 6 de R0yalCode; política v3.1 §2.6–§2.7).** Ningún commit lleva el trailer de un integrante si no consta **una** de estas dos cosas:
     - (a) su consentimiento explícito para publicar su correo registrado;
     - (b) tu aprobación de su dirección `noreply`, con la cuenta confirmada.
 
-    **Motivo:** una vez creado el commit, el trailer no se puede cambiar sin reescribir el historial, que la política prohíbe. Si el commit no pudiera publicarse después, la rama quedaría bloqueada. La bitácora registra qué opción eligió cada integrante y en qué fecha.
+    Sin esa autorización, R0yalCode crea el commit como autor y committer **sin** `Co-authored-by`; la falta de coautoría no detiene la implementación. Como el historial no se reescribe, el trailer ya no podrá añadirse a ese commit. La bitácora registra qué opción eligió cada integrante y en qué fecha.
 
 ---
 
@@ -597,7 +597,7 @@ La diferencia máxima baja de 5 a 3 puntos. No se crea trabajo nuevo, no se divi
    - comprobación en seco del 2026-12-08: 5 de 5 identidades idénticas, huella de la tabla `ffcd1d85f251` en la v2 y en la v3, y no se escribió nada;
    - no se elimina ni modifica la v1, `.git/local-team-identities`, la bitácora existente ni la configuración de identidad.
 2. Guardar la copia de trabajo literal en `.git/PLAN_R3_CORREGIDO.literal.md` (**aprobado**).
-2b. Registrar en la bitácora, por integrante, la condición de privacidad del §2.10 (consentimiento u opción `noreply` aprobada). Sin ella, sus tareas pueden implementarse, pero su commit queda «Pendiente de privacidad».
+2b. Registrar en la bitácora, por integrante, la autorización de privacidad del §2.10 (consentimiento u opción `noreply` aprobada). Sin ella, sus tareas se implementan y se commitean sin trailer.
 3. Añadir las filas de R3 a `.git/LOCAL_TASK_LOG.md` con las columnas nuevas, sin modificar las filas existentes (D10).
 4. Generar la copia versionada sin correos (decisión C) y comprobarla:
    - sustituir los 4 correos del §2A por `correo registrado en la política local`;
@@ -616,10 +616,10 @@ La diferencia máxima baja de 5 a 3 puntos. No se crea trabajo nuevo, no se divi
 2. Implementación.
 3. `pytest`, `npm test` y `npm run typecheck`.
 4. `git status` y revisión del diff completo.
-5. Envío del diff y de las pruebas al responsable.
-6. Registro de su participación.
+5. Si el responsable participa: envío del diff y de las pruebas y revisión por su parte.
+6. Registro de su contribución, si la hay, y comprobación de su autorización de privacidad.
 7. `git add` solo de los archivos de la tarea, nombrados uno a uno.
-8. Commit con el formato del §2A: Author R0yalCode; `Co-authored-by` del responsable y, si procede, de otros con contribución sustancial registrada.
+8. Commit con el formato del §2A: Author R0yalCode; `Co-authored-by` solo de quienes tengan contribución sustancial registrada y autorización de privacidad; si nadie las tiene, sin trailer.
 9. Comprobación local con `git log -1 --format='%(trailers:key=Co-authored-by)'` y `git log -1 --format=fuller`.
 10. Hash en la bitácora.
 
@@ -668,7 +668,7 @@ La diferencia máxima baja de 5 a 3 puntos. No se crea trabajo nuevo, no se divi
 11. Sobrecoste de las instantáneas ≤ 10 %; RSS con n = 1 000 ≤ 400 MB.
 12. CSV exportados correctos y documentados.
 13. Suites en verde; README y metodología actualizados.
-14. Historial con Author R0yalCode y Committer R0yalCode. En cada tarea asignada a otro integrante figura su `Co-authored-by` con el correo exacto de la tabla del §2A, con participación registrada. Ningún commit lleva coautores sin contribución registrada. Los trailers se comprueban en local; en GitHub, solo tras el `push` autorizado.
+14. Historial con Author R0yalCode y Committer R0yalCode. Un integrante figura como `Co-authored-by` (con el correo exacto de la tabla del §2A) solo en commits con su contribución sustancial registrada y su autorización de privacidad; ningún commit lleva coautores sin ambas. Los commits sin coautoría no se reescriben. Los trailers se comprueban en local; en GitHub, solo tras el `push` autorizado.
 15. `docs/planes/PLAN_R3_CORREGIDO.md` no contiene ningún correo real (comprobación de P0.4).
 
 ---
@@ -683,10 +683,10 @@ La diferencia máxima baja de 5 a 3 puntos. No se crea trabajo nuevo, no se divi
 | Pérdida del registro al reiniciar | Por diseño | Regla de huérfanas + `fin` desde SQLite |
 | Proxy de Vite con SSE | Por verificar en B2 | Cabeceras + polling de respaldo |
 | `backdrop-filter` en equipos modestos | Abierto | Alternativa opaca; desenfoque reducido en móvil |
-| Falta de participación de un responsable | Organizativo | La tarea queda «Pendiente de validación»; no se crea el commit |
+| Falta de participación de un responsable | Organizativo | El commit se crea sin trailer (política v3.1 §2.7); la bitácora registra el motivo |
 | Correos en los trailers si se publica en GitHub | Abierto | Los integrantes deben aceptarlo antes de cualquier `push`. Una vez publicados no se pueden retirar sin reescribir el historial. `noreply` solo con autorización y verificación de las cuentas |
 | Correos filtrados en la copia versionada del plan | Controlado | Sustitución + `grep` obligatorio (P0.4) |
-| Commits con el trailer de un integrante que no consiente la publicación | Prevenido | Condición previa del §2.10: sin consentimiento o `noreply` aprobado no se crea el commit |
+| Commits con el trailer de un integrante que no consiente la publicación | Prevenido | §2.10: sin consentimiento o `noreply` aprobado, el commit se crea sin su trailer |
 | Efecto del solapamiento sobre la verificación de E[L] en configuraciones no estudiadas (otras severidades, semilla por defecto con n ≥ 1340) | **Medido** en 67 casos: 0 cambios de decisión, efecto ≤ 0,75 %. No probado en todas las configuraciones | D11 cerrada; documentada en C11 (§6.8). La ampliación es trabajo **opcional posterior**, no bloqueante |
 | CSV de 10⁶ filas (≈ 20 MB) | Bajo | Streaming; sin cargarlo en memoria del cliente |
 
