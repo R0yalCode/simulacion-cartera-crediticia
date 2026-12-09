@@ -41,3 +41,47 @@ describe("contenido de los modelos (A12)", () => {
     expect(CONTENIDO_MODELOS.probabilidad_condicional.importancia).toMatch(/explicativa/);
   });
 });
+
+// --- Formula con KaTeX (A11) ----------------------------------------------------
+import { render } from "@testing-library/react";
+import { Formula, renderizarFormula } from "../src/components/modelos/Formula";
+
+const LATEX_BACKEND = [...bloque.matchAll(/"formula_latex": r"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+
+describe("Formula con KaTeX (A11)", () => {
+  it("las 8 fórmulas LaTeX de /models se renderizan sin errores", () => {
+    expect(LATEX_BACKEND).toHaveLength(8);
+    for (const latex of LATEX_BACKEND) {
+      const r = renderizarFormula(latex);
+      expect(r.valida, latex).toBe(true);
+      expect(r.html).not.toContain("katex-error");
+    }
+  });
+
+  it("incluye MathML para lectores de pantalla y oculta la capa visual", () => {
+    const { container } = render(<Formula latex={String.raw`Z = \Phi^{-1}(U)`} />);
+    expect(container.querySelector("math")).not.toBeNull();
+    expect(container.querySelector("annotation")?.textContent).toBe(String.raw`Z = \Phi^{-1}(U)`);
+    expect(container.querySelector(".katex-html")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("[data-formula='katex']")).toHaveClass("glass-n0");
+  });
+
+  it("modo en línea sin superficie de bloque", () => {
+    const { container } = render(<Formula latex="L = \sum_i L_i" bloque={false} />);
+    expect(container.querySelector("span[data-formula='katex']")).not.toBeNull();
+    expect(container.querySelector(".katex-display")).toBeNull();
+  });
+
+  it("LaTeX inválido: muestra la alternativa en lugar de fallar", () => {
+    const { container } = render(<Formula latex={String.raw`\frac{1}{`} alternativa="1/…" />);
+    expect(container.querySelector("[data-formula='alternativa']")).toHaveTextContent("1/…");
+  });
+
+  it("no ejecuta comandos que insertan HTML o enlaces (trust: false)", () => {
+    // El LaTeX original solo puede aparecer como texto de la anotación MathML, nunca como enlace.
+    const r = renderizarFormula(String.raw`\href{javascript:alert(1)}{x}`);
+    const { container } = render(<div dangerouslySetInnerHTML={{ __html: r.html }} />);
+    expect(container.querySelector("[href]")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+  });
+});
