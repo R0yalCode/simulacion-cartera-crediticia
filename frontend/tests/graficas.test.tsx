@@ -12,10 +12,11 @@ const lum = (c: RGB) => {
 };
 const contraste = (a: RGB, b: RGB) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-// Vidrio N1 claro (blanco al 72 %) sobre las tres zonas del fondo: base #f4f7fb, halo índigo 18 % y halo verde azulado 14 %
-// (mismos valores que index.css del tema claro, revisión A1-R1).
-const BASE = hex("#f4f7fb");
-const N1 = [BASE, mezcla([99, 102, 241], 0.18, BASE), mezcla([20, 184, 166], 0.14, BASE)].map((z) => mezcla([255, 255, 255], 0.72, z));
+// Superficies grafito (revisión A1-R2): tarjeta #202c38 al 92 % sobre el fondo liso #111820, y el inserto
+// #19232e al 90 % dentro de la tarjeta, que es donde se dibujan las gráficas.
+const FONDO = hex("#111820");
+const TARJETA = mezcla(hex("#202c38"), 0.92, FONDO);
+const N1 = [TARJETA, mezcla(hex("#19232e"), 0.9, TARJETA)];
 const peor = (c: string) => Math.min(...N1.map((s) => contraste(hex(c), s)));
 
 describe("tema de las gráficas (A7)", () => {
@@ -24,8 +25,8 @@ describe("tema de las gráficas (A7)", () => {
     expect(COLORES.serie).toHaveLength(6);
   });
 
-  it("colores del tema claro (revisión A7-R1, iguales a los tokens --color-lg-serie-*)", () => {
-    expect(COLORES).toMatchObject({ primario: "#6366f1", var: "#dc2626", es: "#b45309", el: "#0d9488", incumplimiento: "#9333ea", cola: "#e11d48", referencia: "#5b6577" });
+  it("colores Graphite & Petroleum Blue con significado (revisión A7-R2, iguales a los tokens --color-lg-serie-*)", () => {
+    expect(COLORES).toMatchObject({ primario: "#8faecc", var: "#8faecc", es: "#c6a36a", el: "#82a99c", incumplimiento: "#c18478", cola: "#b87980", referencia: "#93a1b0" });
   });
 
   it("todas las series tienen al menos 3:1 sobre el vidrio N1 (objetos gráficos)", () => {
@@ -36,8 +37,8 @@ describe("tema de las gráficas (A7)", () => {
   it("el texto de ejes y rótulos cumple 4,5:1", () => {
     expect(peor(TEMA_GRAFICO.textoEje)).toBeGreaterThanOrEqual(4.5);
     expect(peor(TEMA_GRAFICO.textoRotulo)).toBeGreaterThanOrEqual(4.5);
-    expect(contraste(hex("#0f172a"), hex("#ffffff"))).toBeGreaterThanOrEqual(7);   // tooltip
-    expect(JSON.stringify(TEMA_GRAFICO)).not.toMatch(/#161a22|#e8eef8|rgb\(255 255 255/);   // sin restos del tema oscuro
+    expect(contraste(hex("#e5e9ef"), hex("#293744"))).toBeGreaterThanOrEqual(7);   // tooltip
+    expect(JSON.stringify(TEMA_GRAFICO)).not.toMatch(/#ffffff|#0f172a|#161a22|#e8eef8/);   // sin restos de temas anteriores
   });
 
   it("las series de la serie múltiple son distintas entre sí", () => {
@@ -66,6 +67,14 @@ describe("histograma con eje numérico (A8)", () => {
   it("datosHistograma: una barra por intervalo, centrada", () => {
     expect(datosHistograma(ARISTAS, CUENTAS)[1]).toEqual({ desde: 100, hasta: 200, centro: 150, escenarios: 25 });
     expect(() => datosHistograma([0, 1], [1, 2])).toThrow();
+  });
+
+  it("las barras van en azul acero al 60 %, distintas de la línea sólida de VaR", () => {
+    const { container } = render(<HistogramaPerdidas aristas={ARISTAS} cuentas={CUENTAS} var={330} es={420} animado={false} ancho={600} alto={320} />);
+    const barra = container.querySelector(".recharts-bar-rectangle path");
+    expect(barra).toHaveAttribute("fill", COLORES.primario);
+    expect(barra).toHaveAttribute("fill-opacity", "0.6");
+    expect(container.querySelector(".recharts-reference-line line")).toHaveAttribute("stroke", COLORES.var);
   });
 
   it("cada barra ocupa exactamente su intervalo", () => {

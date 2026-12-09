@@ -4,34 +4,36 @@ import {
 } from "recharts";
 import { fmtDecimal, fmtNumero } from "../utils/formato";
 
-// Tema Liquid Glass CLARO de las gráficas (ronda 3, A7; revisión A7-R1 por cambio de D8). Los colores
-// coinciden con los tokens --color-lg-serie-* de index.css. Todas las series tienen ≥ 3:1 sobre el
-// vidrio N1 claro (objetos gráficos, WCAG 1.4.11); lo comprueba tests/graficas.test.tsx.
+// Gráficas con la identidad Graphite & Petroleum Blue (ronda 3, A7; revisión A7-R2, D8 definitiva).
+// Cada color tiene un significado y coincide con los tokens --color-lg-serie-* de index.css: el
+// histograma y el VaR en azul acero (barras al 60 %, VaR en línea continua), el ES en ámbar con trazo
+// discontinuo. Todas las series tienen ≥ 3:1 sobre la tarjeta grafito (objetos gráficos, WCAG 1.4.11);
+// lo comprueba tests/graficas.test.tsx.
 export const COLORES = {
-  primario: "#6366f1",        // distribución de pérdidas
-  var: "#dc2626",
-  es: "#b45309",
-  el: "#0d9488",
-  incumplimiento: "#9333ea",
-  cola: "#e11d48",
-  referencia: "#5b6577",      // referencias teóricas (trazo discontinuo)
-  observado: "#6366f1",
-  esperado: "#5b6577",
-  serie: ["#6366f1", "#0d9488", "#b45309", "#dc2626", "#9333ea", "#0369a1"],
+  primario: "#8faecc",        // azul acero: distribución de pérdidas (barras al 60 %)
+  var: "#8faecc",             // azul acero, línea continua
+  es: "#c6a36a",              // ámbar apagado, línea discontinua
+  el: "#82a99c",              // verde petróleo: pérdida esperada
+  incumplimiento: "#c18478",  // terracota: incumplimientos
+  cola: "#b87980",            // rojo apagado: pérdidas extremas
+  referencia: "#93a1b0",      // referencias teóricas
+  observado: "#8faecc",
+  esperado: "#93a1b0",
+  serie: ["#8faecc", "#82a99c", "#c6a36a", "#c18478", "#83a58b", "#b87980"],
 };
 
-/** Estilo común de ejes, rejilla, rótulos y tooltip sobre vidrio claro. */
+/** Estilo común de ejes, rejilla, rótulos y tooltip: discretos sobre superficies grafito. */
 export const TEMA_GRAFICO = {
-  textoEje: "#475569",
-  textoRotulo: "#475569",
-  rejilla: "rgb(15 23 42 / 0.08)",
-  ejeLinea: "rgb(15 23 42 / 0.2)",
+  textoEje: "#aab4c2",
+  textoRotulo: "#aab4c2",
+  rejilla: "#2c3a47",
+  ejeLinea: "#344351",
   tooltip: {
-    contentStyle: { backgroundColor: "#ffffff", border: "1px solid rgb(15 23 42 / 0.12)", borderRadius: 12, color: "#0f172a", boxShadow: "0 8px 24px -12px rgb(15 23 42 / 0.25)" },
-    labelStyle: { color: "#0f172a" },
-    itemStyle: { color: "#0f172a" },
+    contentStyle: { backgroundColor: "#293744", border: "1px solid #3b4a59", borderRadius: 8, color: "#e5e9ef", boxShadow: "0 8px 24px -16px rgb(0 0 0 / 0.6)" },
+    labelStyle: { color: "#e5e9ef" },
+    itemStyle: { color: "#e5e9ef" },
   },
-  leyenda: { color: "#475569", fontSize: 12 },
+  leyenda: { color: "#aab4c2", fontSize: 12 },
   trazoReferencia: "6 4",
 };
 
@@ -111,7 +113,7 @@ export function HistogramaPerdidas({ aristas, cuentas, var: var_, es, animado = 
           const d = carga?.[0]?.payload as { desde: number; hasta: number } | undefined;
           return d ? `Pérdida en [${fmtNumero(d.desde)}, ${fmtNumero(d.hasta)})` : "";
         }} />
-      <Bar dataKey="escenarios" name="Escenarios" fill={COLORES.primario} stroke="#ffffff" strokeWidth={1} isAnimationActive={animado} />
+      <Bar dataKey="escenarios" name="Escenarios" fill={COLORES.primario} fillOpacity={0.6} stroke="#202c38" strokeWidth={1} isAnimationActive={animado} />
       <ReferenceLine x={var_} stroke={COLORES.var} strokeWidth={2} ifOverflow="extendDomain"
         label={{ value: `VaR ${fmtNumero(var_)}`, position: "top", fill: COLORES.var, fontSize: 12 }} />
       <ReferenceLine x={es} stroke={COLORES.es} strokeWidth={2} strokeDasharray={TEMA_GRAFICO.trazoReferencia} ifOverflow="extendDomain"
