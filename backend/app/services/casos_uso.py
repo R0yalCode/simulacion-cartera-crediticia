@@ -16,6 +16,7 @@ import numpy as np
 from app.config import (
     ALFA_SIGNIFICANCIA,
     CONFIANZA_DEFECTO,
+    INTERVALO_PROGRESO_SQLITE_S,
     PUNTOS_ECDF,
     PUNTOS_HISTOGRAMA,
     SEVERIDAD_DEFECTO,
@@ -27,11 +28,22 @@ from app.errores import ConflictoError, ErrorDominio, NoEncontrado
 from app.repositories.almacen import Almacen
 from app.risk import metricas
 from app.services.cartera_csv import parsear_cartera_csv
+from app.simulation.cadencia import LimitadorCadencia
+from app.simulation.instantaneas import ConstructorInstantaneas
 from app.simulation.montecarlo import ResultadoSimulacion, simular, validar_capacidad_generador
+from app.simulation.registro import RegistroProgreso
 from app.validation import montecarlo as val_mc
 from app.validation.pruebas_generador import validar_generador
 
 _EJECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="simulacion")
+
+# Registro en memoria de las instantáneas de las simulaciones en curso (ronda 3, B1). Vive en este
+# proceso: el seguimiento en vivo exige un único proceso de Uvicorn (ver simulation/registro.py).
+_REGISTRO = RegistroProgreso()
+
+
+def registro_progreso() -> RegistroProgreso:
+    return _REGISTRO
 
 
 # Carteras ----------------------------------------------------------------------
@@ -152,28 +164,52 @@ def iniciar_simulacion(almacen: Almacen, cartera_id: str, escenarios: int, confi
         "estado": "en_cola",
         "advertencia_calidad": advertencia,
     })
+    _REGISTRO.registrar(sim_id)  # visible en el registro desde que se encola
     _EJECUTOR.submit(_ejecutar_simulacion, almacen, sim_id, cartera, escenarios, confianza, semilla, _severidad(severidad))
     return obtener_simulacion(almacen, sim_id)
 
 
 def _ejecutar_simulacion(almacen: Almacen, sim_id: str, cartera: Cartera, escenarios: int,
-                         confianza: float, semilla: int, severidad: ParametrosSeveridad) -> None:
+                         confianza: float, semilla: int, severidad: ParametrosSeveridad,
+                         registro: RegistroProgreso | None = None) -> None:
+    """Ejecuta la simulación y publica su progreso.
+
+    El observador del motor (vistas de solo lectura, entre bloques) construye instantáneas con
+    ConstructorInstantaneas y las publica en el registro según LimitadorCadencia; la instantánea con
+    hechos == total se publica siempre. El progreso en SQLite se escribe como máximo una vez por
+    segundo. Al terminar se publica el evento `fin` con los indicadores del resultado persistido.
+    """
+    registro = registro or _REGISTRO
+    registro.registrar(sim_id)
     inicio = time.perf_counter()
     try:
         almacen.actualizar_simulacion(sim_id, estado="ejecutando", progreso=0.0)
         v = cartera.vectores()
+        constructor = ConstructorInstantaneas(sim_id, escenarios, confianza, cartera.n, float(v["pd"].mean()))
+        cadencia = LimitadorCadencia()
+        cadencia_sqlite = LimitadorCadencia(intervalo_minimo_s=INTERVALO_PROGRESO_SQLITE_S, factor_coste=0.0)
 
-        def progreso(hechos: int, total: int) -> None:
-            almacen.actualizar_simulacion(sim_id, progreso=hechos / total)
+        def observador(hechos: int, total: int, perdidas, n_incumplimientos) -> None:
+            if cadencia.debe_publicar(hechos, total):
+                t0 = cadencia.ahora()
+                instantanea = constructor.construir(hechos, perdidas, n_incumplimientos, "ejecutando", t0 - inicio)
+                registro.publicar(sim_id, instantanea)
+                cadencia.registrar_publicacion(t0, cadencia.ahora())
+            if hechos < total and cadencia_sqlite.debe_publicar(hechos, total):
+                t1 = cadencia_sqlite.ahora()
+                almacen.actualizar_simulacion(sim_id, progreso=hechos / total)
+                cadencia_sqlite.registrar_publicacion(t1, cadencia_sqlite.ahora())
 
         r: ResultadoSimulacion = simular(v["ead"], v["pd"], v["rho"], escenarios, semilla, severidad,
-                                         progreso=progreso)
+                                         observador=observador)
         resultado = _calcular_resultados(r, cartera, confianza)
         resultado["tiempo_calculo_s"] = round(time.perf_counter() - inicio, 3)
         almacen.guardar_perdidas(sim_id, r.perdidas)
         almacen.actualizar_simulacion(sim_id, estado="completada", progreso=1.0, resultado=resultado)
+        registro.finalizar(sim_id, {"estado": "completada", "indicadores": resultado["indicadores"]})
     except Exception as exc:  # noqa: BLE001 - el fallo se registra y se comunica al usuario
         almacen.actualizar_simulacion(sim_id, estado="fallida", error=str(exc))
+        registro.finalizar(sim_id, {"estado": "fallida", "error": str(exc)})
 
 
 def _calcular_resultados(r: ResultadoSimulacion, cartera: Cartera, confianza: float) -> dict:
