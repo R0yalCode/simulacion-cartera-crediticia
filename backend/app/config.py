@@ -28,6 +28,9 @@ PRESUPUESTO_UNIFORMES_BLOQUE = 2_000_000
 BLOQUE_MINIMO = 256
 BLOQUE_MAXIMO = 5_000
 PUNTOS_HISTOGRAMA = 60
+# Seguimiento en vivo (ronda 3, B1): el progreso se escribe en SQLite como máximo una vez por segundo;
+# las instantáneas en memoria siguen la cadencia de simulation/cadencia.py.
+INTERVALO_PROGRESO_SQLITE_S = 1.0
 PUNTOS_ECDF = 500
 
 # Validación del generador
