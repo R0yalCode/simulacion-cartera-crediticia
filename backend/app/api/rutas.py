@@ -88,6 +88,11 @@ def _evento(tipo: str, datos: str, version: int | None = None) -> str:
     return f"{cabecera}event: {tipo}\ndata: {datos}\n\n"
 
 
+@router.post("/simulations/{sim_id}/cancel", status_code=202)
+def cancelar(sim_id: str, request: Request):
+    return cu.cancelar_simulacion(_almacen(request), sim_id)
+
+
 @router.get("/simulations/{sim_id}/progress")
 def progreso(sim_id: str, request: Request):
     return cu.progreso_simulacion(_almacen(request), sim_id)

@@ -104,6 +104,53 @@ class Almacen:
                 ),
             )
 
+    def insertar_simulacion_si_no_activa(self, sim: dict) -> dict | None:
+        """Inserta la simulación solo si no hay otra activa con la misma clave, de forma atómica.
+
+        Devuelve None si la insertó, o la simulación activa existente si no. La comprobación y la
+        inserción se hacen bajo el mismo Lock y la misma transacción (ronda 3, B3): dos peticiones
+        idénticas simultáneas no pueden crear dos simulaciones.
+        """
+        with self._conexion() as c:
+            fila = c.execute(
+                "SELECT * FROM simulaciones WHERE clave = ? AND estado IN (?, ?) LIMIT 1",
+                (sim["clave"], *ESTADOS_ACTIVOS),
+            ).fetchone()
+            if fila is not None:
+                return _simulacion_dict(fila)
+            c.execute(
+                """INSERT INTO simulaciones
+                   (id, clave, cartera_id, configuracion_json, estado, progreso,
+                    advertencia_calidad_json, creado, actualizado)
+                   VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)""",
+                (
+                    sim["id"], sim["clave"], sim["cartera_id"], json.dumps(sim["configuracion"]),
+                    sim["estado"],
+                    json.dumps(sim["advertencia_calidad"]) if sim.get("advertencia_calidad") else None,
+                    _ahora(), _ahora(),
+                ),
+            )
+            return None
+
+    def transicion_estado(self, sim_id: str, desde: tuple[str, ...], hacia: str, **campos) -> bool:
+        """Cambia el estado solo si el actual está en `desde` (UPDATE condicional). Devuelve si cambió.
+
+        Evita que, por ejemplo, una cancelación tardía sobrescriba una simulación ya completada.
+        """
+        columnas, valores = ["estado = ?", "actualizado = ?"], [hacia, _ahora()]
+        for nombre, valor in campos.items():
+            if nombre in ("resultado", "resultado_json"):
+                nombre, valor = "resultado_json", json.dumps(valor)
+            columnas.append(f"{nombre} = ?")
+            valores.append(valor)
+        marcadores = ", ".join("?" for _ in desde)
+        with self._conexion() as c:
+            cur = c.execute(
+                f"UPDATE simulaciones SET {', '.join(columnas)} WHERE id = ? AND estado IN ({marcadores})",
+                (*valores, sim_id, *desde),
+            )
+            return cur.rowcount == 1
+
     def actualizar_simulacion(self, sim_id: str, **campos) -> None:
         if not campos:
             return
