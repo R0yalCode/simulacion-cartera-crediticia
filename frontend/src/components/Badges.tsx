@@ -1,14 +1,14 @@
 import type { EstadoSimulacion } from "../types/api";
 import { etiquetaEstado } from "../utils/formato";
 
-// Insignias sobre vidrio (ronda 3, A2). Se conservan los textos.
+// Insignias sobre vidrio (ronda 3, A2; tintes del tema claro en A1-R1). Se conservan los textos.
 const BASE = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1";
 const TONO = {
-  info: "bg-[rgb(147_197_253/0.1)] text-lg-info ring-[rgb(147_197_253/0.3)]",
-  acento: "bg-[rgb(56_189_248/0.12)] text-lg-acento ring-[rgb(56_189_248/0.4)]",
-  exito: "bg-[rgb(52_211_153/0.12)] text-lg-exito ring-[rgb(52_211_153/0.35)]",
-  error: "bg-[rgb(248_113_113/0.12)] text-lg-error-texto ring-[rgb(248_113_113/0.35)]",
-  advertencia: "bg-[rgb(251_191_36/0.12)] text-lg-advertencia ring-[rgb(251_191_36/0.35)]",
+  info: "bg-[rgb(29_78_216/0.08)] text-lg-info ring-[rgb(29_78_216/0.25)]",
+  acento: "bg-[rgb(3_105_161/0.1)] text-lg-acento ring-[rgb(3_105_161/0.3)]",
+  exito: "bg-[rgb(16_185_129/0.12)] text-lg-exito ring-[rgb(4_120_87/0.3)]",
+  error: "bg-[rgb(239_68_68/0.1)] text-lg-error-texto ring-[rgb(185_28_28/0.3)]",
+  advertencia: "bg-[rgb(245_158_11/0.14)] text-lg-advertencia ring-[rgb(180_83_9/0.35)]",
 } as const;
 
 export function OrigenBadge({ esSintetica }: { esSintetica: boolean }) {

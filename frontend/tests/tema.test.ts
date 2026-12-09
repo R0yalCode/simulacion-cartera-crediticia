@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Tema Liquid Glass (ronda 3, A1): tokens, capa temporal de compatibilidad y contraste WCAG 2.1.
+// Tema Liquid Glass claro (ronda 3, A1; revisión A1-R1): tokens, capa temporal de compatibilidad y contraste WCAG 2.1.
 
 const CSS = readFileSync(resolve(__dirname, "../src/index.css"), "utf-8");
 const HTML = readFileSync(resolve(__dirname, "../index.html"), "utf-8");
@@ -37,9 +37,10 @@ const contraste = (a: RGBA, b: RGBA) => {
   return (l1 + 0.05) / (l2 + 0.05);
 };
 
-// Tres zonas del fondo: base, halo índigo (35 %) y halo verde azulado (30 %), con el halo a máxima intensidad.
+// Tres zonas del fondo: la base y cada halo a su máxima intensidad (colores leídos de --lg-halo-1/2).
 const BASE = color(token("color-lg-fondo"));
-const ZONAS: RGBA[] = [BASE, sobre([67, 56, 202, 0.35], BASE), sobre([15, 118, 110, 0.3], BASE)];
+const halo = (n: string) => color(token(n).match(/rgb\([^)]*\)/)![0]);
+const ZONAS: RGBA[] = [BASE, sobre(halo("lg-halo-1"), BASE), sobre(halo("lg-halo-2"), BASE)];
 const N1 = ZONAS.map((z) => sobre(color(token("lg-n1-fondo")), z));
 const N2 = ZONAS.map((z) => sobre(color(token("lg-n2-fondo")), z));
 const N0 = N1.map((s) => sobre(color(token("lg-n0-fondo")), s));      // inserto dentro de una tarjeta
@@ -48,11 +49,11 @@ const peor = (texto: string, fondos: RGBA[]) => Math.min(...fondos.map((f) => co
 describe("tokens y superficies", () => {
   it("define los tres niveles de vidrio, alternativas opacas, foco y movimiento reducido", () => {
     for (const c of [".glass-n0", ".glass-n1", ".glass-n2", ":focus-visible", "prefers-reduced-motion",
-      "prefers-reduced-transparency", "@supports not", "color-scheme: dark", "Inter Variable"]) {
+      "prefers-reduced-transparency", "@supports not", "color-scheme: light", "Inter Variable"]) {
       expect(CSS).toContain(c);
     }
     expect(CSS).toMatch(/@import "@fontsource-variable\/inter";/);
-    expect(HTML).toContain('<meta name="color-scheme" content="dark" />');
+    expect(HTML).toContain('<meta name="color-scheme" content="light" />');
     expect(HTML).not.toMatch(/bg-slate-100|text-slate-900/);
   });
 });
@@ -71,19 +72,22 @@ describe("contraste WCAG 2.1 (peor caso sobre las tres zonas del fondo)", () => 
   });
 
   it("estados sobre su fondo tintado dentro de una tarjeta", () => {
+    // Mismos tintes que Alerta, Badges y la capa de compatibilidad.
     const tintes: [string, string][] = [
-      ["var(--color-lg-exito)", "rgb(52 211 153 / 0.12)"], ["var(--color-lg-error-texto)", "rgb(248 113 113 / 0.12)"],
-      ["var(--color-lg-advertencia)", "rgb(251 191 36 / 0.12)"], ["var(--color-lg-info)", "rgb(147 197 253 / 0.1)"],
-      ["var(--color-lg-texto-1)", "rgb(248 113 113 / 0.12)"], ["var(--color-lg-texto-1)", "rgb(52 211 153 / 0.12)"],
+      ["var(--color-lg-exito)", "rgb(16 185 129 / 0.12)"], ["var(--color-lg-error-texto)", "rgb(239 68 68 / 0.1)"],
+      ["var(--color-lg-advertencia)", "rgb(245 158 11 / 0.14)"], ["var(--color-lg-info)", "rgb(29 78 216 / 0.08)"],
+      ["var(--color-lg-acento)", "rgb(3 105 161 / 0.1)"],
+      ["var(--color-lg-texto-1)", "rgb(239 68 68 / 0.1)"], ["var(--color-lg-texto-1)", "rgb(16 185 129 / 0.12)"],
     ];
     for (const [texto, tinte] of tintes) {
       expect(peor(texto, N1.map((s) => sobre(color(tinte), s)))).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("el rojo de gráficas cumple 3:1 como objeto gráfico pero no se usa como texto sobre su tinte", () => {
-    expect(peor("var(--color-lg-error)", N1)).toBeGreaterThanOrEqual(3);
-    expect(peor("var(--color-lg-error)", N1.map((s) => sobre(color("rgb(248 113 113 / 0.12)"), s)))).toBeLessThan(4.5);
+  it("los colores de las series cumplen 3:1 sobre el vidrio N1 (objetos gráficos) y el texto de error usa su token", () => {
+    for (const s of ["error", "serie-perdidas", "serie-var", "serie-es", "serie-el", "serie-incumplimiento", "serie-cola", "serie-referencia"]) {
+      expect(peor(`var(--color-lg-${s})`, N1), s).toBeGreaterThanOrEqual(3);
+    }
     expect(CSS).toMatch(/\.text-rose-700 \{ color: var\(--color-lg-error-texto\); \}/);
   });
 
@@ -94,11 +98,20 @@ describe("contraste WCAG 2.1 (peor caso sobre las tres zonas del fondo)", () => 
     expect(contraste([255, 255, 255, 1], color(token("color-lg-boton-advertencia-hover")))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("menú lateral antiguo (bg-slate-900 traducido) con texto blanco y secundario", () => {
-    const menu = color(token("color-lg-n2-opaco"));
-    expect(contraste([255, 255, 255, 1], menu)).toBeGreaterThanOrEqual(7);
-    expect(contraste(color(token("color-lg-texto-2")), menu)).toBeGreaterThanOrEqual(4.5);
-    expect(contraste(color(token("color-lg-texto-3")), menu)).toBeGreaterThanOrEqual(4.5);
+  it("menú lateral antiguo: vidrio claro con texto oscuro; los botones conservan el texto blanco", () => {
+    expect(CSS).toMatch(/\.bg-slate-900 \{\s*background-color: var\(--lg-n1-fondo\)/);
+    expect(CSS).toMatch(/\.text-white, \.hover\\:text-white:hover \{ color: var\(--color-lg-texto-1\); \}/);
+    // Las reglas de los botones van DESPUÉS de .text-white (misma especificidad: gana la última).
+    const pos = (s: string) => CSS.indexOf(s);
+    expect(pos(".bg-indigo-600 {")).toBeGreaterThan(pos(".text-white, "));
+    expect(pos(".bg-amber-600 {")).toBeGreaterThan(pos(".text-white, "));
+    expect(CSS).toMatch(/\.bg-amber-600 \{[^}]*color: #ffffff/);
+  });
+
+  it("no quedan superficies oscuras del tema anterior en el CSS", () => {
+    for (const oscuro of ["#070b14", "#161a22", "#1d2129", "#050915", "rgb(2 6 23", "color-scheme: dark"]) {
+      expect(CSS).not.toContain(oscuro);
+    }
   });
 });
 

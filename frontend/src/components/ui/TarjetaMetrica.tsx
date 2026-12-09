@@ -20,7 +20,7 @@ export function TarjetaMetrica({ titulo, valor, detalle, acento = "neutro", insi
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-lg-texto-2">{titulo}</h3>
         {insignia && (
-          <span className="rounded-full border border-white/[0.16] px-2 py-0.5 text-[11px] font-medium text-lg-texto-2">{insignia}</span>
+          <span className="rounded-full border border-[var(--lg-contorno-fuerte)] px-2 py-0.5 text-[11px] font-medium text-lg-texto-2">{insignia}</span>
         )}
       </div>
       {valor !== undefined && <p className="mt-2 text-2xl font-semibold tabular-nums text-lg-texto-1 sm:text-3xl">{valor}</p>}
