@@ -107,7 +107,8 @@ describe("capa temporal de compatibilidad", () => {
   // Clases cubiertas: selectores de clase del bloque, sin el escape de «:» de las variantes.
   const cubiertas = new Set([...bloque.matchAll(/\.((?:[a-z-]+\\:)*[a-z]+-[a-z0-9-]+)(?=[\s,:{>])/g)]
     .map((m) => m[1].replace(/\\:/g, ":")));
-  const PATRON = /\b(?:[a-z-]+:)*(?:text|bg|border|border-l|ring|divide)-(?:slate|white|indigo|rose|amber|teal|emerald)(?:-\d{2,3})?\b/g;
+  // Las clases antiguas nunca llevan modificador de opacidad («/…»); las nuevas del tema sí (border-white/[0.08]).
+  const PATRON = /(?<![\w-])(?:[a-z-]+:)*(?:text|bg|border|border-l|ring|divide)-(?:slate|white|indigo|rose|amber|teal|emerald)(?:-\d{2,3})?(?![\w/-])/g;
 
   function archivos(dir: string): string[] {
     return readdirSync(dir).flatMap((f) => {
