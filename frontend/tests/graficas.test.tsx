@@ -12,9 +12,11 @@ const lum = (c: RGB) => {
 };
 const contraste = (a: RGB, b: RGB) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-// Vidrio N1 (blanco al 6 %) sobre las tres zonas del fondo: base #070b14, halo índigo 35 % y halo verde azulado 30 %.
-const BASE = hex("#070b14");
-const N1 = [BASE, mezcla([67, 56, 202], 0.35, BASE), mezcla([15, 118, 110], 0.3, BASE)].map((z) => mezcla([255, 255, 255], 0.06, z));
+// Superficies grafito (revisión A1-R2): tarjeta #202c38 al 92 % sobre el fondo liso #111820, y el inserto
+// #19232e al 90 % dentro de la tarjeta, que es donde se dibujan las gráficas.
+const FONDO = hex("#111820");
+const TARJETA = mezcla(hex("#202c38"), 0.92, FONDO);
+const N1 = [TARJETA, mezcla(hex("#19232e"), 0.9, TARJETA)];
 const peor = (c: string) => Math.min(...N1.map((s) => contraste(hex(c), s)));
 
 describe("tema de las gráficas (A7)", () => {
@@ -23,8 +25,8 @@ describe("tema de las gráficas (A7)", () => {
     expect(COLORES.serie).toHaveLength(6);
   });
 
-  it("colores del §8.5 del plan", () => {
-    expect(COLORES).toMatchObject({ primario: "#818cf8", var: "#f87171", es: "#fbbf24", el: "#2dd4bf", incumplimiento: "#c084fc", cola: "#fb7185", referencia: "#a9b4c8" });
+  it("colores Graphite & Petroleum Blue con significado (revisión A7-R2, iguales a los tokens --color-lg-serie-*)", () => {
+    expect(COLORES).toMatchObject({ primario: "#8faecc", var: "#8faecc", es: "#c6a36a", el: "#82a99c", incumplimiento: "#c18478", cola: "#b87980", referencia: "#93a1b0" });
   });
 
   it("todas las series tienen al menos 3:1 sobre el vidrio N1 (objetos gráficos)", () => {
@@ -35,7 +37,8 @@ describe("tema de las gráficas (A7)", () => {
   it("el texto de ejes y rótulos cumple 4,5:1", () => {
     expect(peor(TEMA_GRAFICO.textoEje)).toBeGreaterThanOrEqual(4.5);
     expect(peor(TEMA_GRAFICO.textoRotulo)).toBeGreaterThanOrEqual(4.5);
-    expect(contraste(hex("#e8eef8"), hex("#161a22"))).toBeGreaterThanOrEqual(7);   // tooltip
+    expect(contraste(hex("#e5e9ef"), hex("#293744"))).toBeGreaterThanOrEqual(7);   // tooltip
+    expect(JSON.stringify(TEMA_GRAFICO)).not.toMatch(/#ffffff|#0f172a|#161a22|#e8eef8/);   // sin restos de temas anteriores
   });
 
   it("las series de la serie múltiple son distintas entre sí", () => {
@@ -66,6 +69,14 @@ describe("histograma con eje numérico (A8)", () => {
     expect(() => datosHistograma([0, 1], [1, 2])).toThrow();
   });
 
+  it("las barras van en azul acero al 60 %, distintas de la línea sólida de VaR", () => {
+    const { container } = render(<HistogramaPerdidas aristas={ARISTAS} cuentas={CUENTAS} var={330} es={420} animado={false} ancho={600} alto={320} />);
+    const barra = container.querySelector(".recharts-bar-rectangle path");
+    expect(barra).toHaveAttribute("fill", COLORES.primario);
+    expect(barra).toHaveAttribute("fill-opacity", "0.6");
+    expect(container.querySelector(".recharts-reference-line line")).toHaveAttribute("stroke", COLORES.var);
+  });
+
   it("cada barra ocupa exactamente su intervalo", () => {
     const { barras } = dibujar(330, 420);
     expect(barras).toHaveLength(5);
@@ -88,5 +99,51 @@ describe("histograma con eje numérico (A8)", () => {
     expect(le.getAttribute("stroke-dasharray")).toBe("6 4");
     expect(container.textContent).toContain("VaR");
     expect(container.textContent).toContain("ES");
+  });
+});
+
+// --- TarjetaGrafica (A9) --------------------------------------------------------
+import { screen } from "@testing-library/react";
+import { MENSAJE_VACIO, TarjetaGrafica, insigniaModo } from "../src/charts/TarjetaGrafica";
+
+describe("TarjetaGrafica (A9)", () => {
+  const base = { titulo: "Evolución del VaR", explicacion: "Cómo cambia el VaR al aumentar los escenarios.", resumen: "VaR actual 412 300; IC 95 % 405 100–419 800" };
+
+  it("insignia del modo: en vivo con porcentaje acotado, final o ninguna", () => {
+    expect(insigniaModo("vivo", 0.62)).toBe("En vivo · 62 %");
+    expect(insigniaModo("vivo", 1.7)).toBe("En vivo · 100 %");
+    expect(insigniaModo("final")).toBe("Final");
+    expect(insigniaModo(undefined)).toBeNull();
+  });
+
+  it("muestra título, explicación, ejes con unidades, leyenda, insignia y resumen accesible", () => {
+    const { container } = render(
+      <TarjetaGrafica {...base} ejeX="Escenarios simulados" ejeY="VaR (u.m.)" modo="vivo" progreso={0.62} nota="Unidades monetarias"
+        leyenda={[{ nombre: "VaR", color: "#f87171" }, { nombre: "ES", color: "#fbbf24", discontinuo: true }]}>
+        <svg data-testid="grafica" />
+      </TarjetaGrafica>,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Evolución del VaR" })).toBeInTheDocument();
+    expect(screen.getByText(base.explicacion)).toBeInTheDocument();
+    expect(screen.getByText("Eje X: Escenarios simulados · Eje Y: VaR (u.m.)")).toBeInTheDocument();
+    expect(screen.getByText("En vivo · 62 %")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Leyenda" })).toHaveTextContent("ES (discontinua)");
+    expect(container.querySelector("figcaption")).toHaveClass("sr-only");
+    expect(container.querySelector("figcaption")).toHaveTextContent(base.resumen);
+    expect(screen.getByRole("figure", { name: "Evolución del VaR" })).toBeInTheDocument();
+    expect(screen.getByTestId("grafica")).toBeInTheDocument();
+    expect(screen.getByText("Unidades monetarias")).toBeInTheDocument();
+  });
+
+  it("estado vacío: mensaje en lugar de la gráfica y resumen coherente", () => {
+    const { container } = render(<TarjetaGrafica {...base} vacio><svg data-testid="grafica" /></TarjetaGrafica>);
+    expect(screen.getByRole("status")).toHaveTextContent(MENSAJE_VACIO);
+    expect(screen.queryByTestId("grafica")).toBeNull();
+    expect(container.querySelector("figcaption")).toHaveTextContent("Evolución del VaR: sin datos todavía.");
+  });
+
+  it("modo final", () => {
+    render(<TarjetaGrafica {...base} modo="final"><svg /></TarjetaGrafica>);
+    expect(screen.getByText("Final")).toHaveAttribute("data-modo", "final");
   });
 });
