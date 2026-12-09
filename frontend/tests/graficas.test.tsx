@@ -90,3 +90,49 @@ describe("histograma con eje numérico (A8)", () => {
     expect(container.textContent).toContain("ES");
   });
 });
+
+// --- TarjetaGrafica (A9) --------------------------------------------------------
+import { screen } from "@testing-library/react";
+import { MENSAJE_VACIO, TarjetaGrafica, insigniaModo } from "../src/charts/TarjetaGrafica";
+
+describe("TarjetaGrafica (A9)", () => {
+  const base = { titulo: "Evolución del VaR", explicacion: "Cómo cambia el VaR al aumentar los escenarios.", resumen: "VaR actual 412 300; IC 95 % 405 100–419 800" };
+
+  it("insignia del modo: en vivo con porcentaje acotado, final o ninguna", () => {
+    expect(insigniaModo("vivo", 0.62)).toBe("En vivo · 62 %");
+    expect(insigniaModo("vivo", 1.7)).toBe("En vivo · 100 %");
+    expect(insigniaModo("final")).toBe("Final");
+    expect(insigniaModo(undefined)).toBeNull();
+  });
+
+  it("muestra título, explicación, ejes con unidades, leyenda, insignia y resumen accesible", () => {
+    const { container } = render(
+      <TarjetaGrafica {...base} ejeX="Escenarios simulados" ejeY="VaR (u.m.)" modo="vivo" progreso={0.62} nota="Unidades monetarias"
+        leyenda={[{ nombre: "VaR", color: "#f87171" }, { nombre: "ES", color: "#fbbf24", discontinuo: true }]}>
+        <svg data-testid="grafica" />
+      </TarjetaGrafica>,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Evolución del VaR" })).toBeInTheDocument();
+    expect(screen.getByText(base.explicacion)).toBeInTheDocument();
+    expect(screen.getByText("Eje X: Escenarios simulados · Eje Y: VaR (u.m.)")).toBeInTheDocument();
+    expect(screen.getByText("En vivo · 62 %")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Leyenda" })).toHaveTextContent("ES (discontinua)");
+    expect(container.querySelector("figcaption")).toHaveClass("sr-only");
+    expect(container.querySelector("figcaption")).toHaveTextContent(base.resumen);
+    expect(screen.getByRole("figure", { name: "Evolución del VaR" })).toBeInTheDocument();
+    expect(screen.getByTestId("grafica")).toBeInTheDocument();
+    expect(screen.getByText("Unidades monetarias")).toBeInTheDocument();
+  });
+
+  it("estado vacío: mensaje en lugar de la gráfica y resumen coherente", () => {
+    const { container } = render(<TarjetaGrafica {...base} vacio><svg data-testid="grafica" /></TarjetaGrafica>);
+    expect(screen.getByRole("status")).toHaveTextContent(MENSAJE_VACIO);
+    expect(screen.queryByTestId("grafica")).toBeNull();
+    expect(container.querySelector("figcaption")).toHaveTextContent("Evolución del VaR: sin datos todavía.");
+  });
+
+  it("modo final", () => {
+    render(<TarjetaGrafica {...base} modo="final"><svg /></TarjetaGrafica>);
+    expect(screen.getByText("Final")).toHaveAttribute("data-modo", "final");
+  });
+});
