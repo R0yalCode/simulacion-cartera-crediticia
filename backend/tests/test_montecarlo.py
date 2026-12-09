@@ -173,3 +173,70 @@ def test_regresion_dorada_frente_a_main(caso):
     v = generar_cartera_sintetica("dorado", caso["n"], caso["semilla_cartera"]).vectores()
     r = simular(v["ead"], v["pd"], v["rho"], caso["escenarios"], caso["semilla"], ParametrosSeveridad(**caso["severidad"]))
     assert _huellas(r) == (caso["sha256_perdidas"], caso["sha256_n_incumplimientos"], caso["sha256_incumplimientos_por_credito"])
+
+
+# --- Observador y bloque adaptativo (ronda 3, A5) ------------------------------
+
+from app.simulation.montecarlo import tamano_bloque_adaptativo
+
+
+@pytest.mark.parametrize("n,esperado", [(1, 5000), (10, 5000), (200, 4987), (1000, 999), (2146, 465), (5000, 256)])
+def test_tamano_bloque_adaptativo(n, esperado):
+    assert tamano_bloque_adaptativo(n) == esperado
+    assert tamano_bloque_adaptativo(n) * (1 + 2 * n) <= max(2_000_000, 256 * (1 + 2 * n))
+
+
+def test_bloque_adaptativo_da_al_menos_20_actualizaciones_con_100000_escenarios():
+    for n in (1, 200, 1000, 5000):
+        assert -(-100_000 // tamano_bloque_adaptativo(n)) >= 20
+
+
+def test_bloque_por_defecto_es_el_adaptativo_y_no_cambia_resultados():
+    ead, pd, rho = _vectores(200)
+    a = simular(ead, pd, rho, 3001, 3, SEV)
+    b = simular(ead, pd, rho, 3001, 3, SEV, tamano_bloque=10_000)
+    assert _huellas(a) == _huellas(b)
+
+
+def test_observador_no_altera_resultados_y_recibe_vistas_de_solo_lectura():
+    ead, pd, rho = _vectores(20)
+    llamadas, escrituras_bloqueadas = [], 0
+
+    def observador(hechos, total, perdidas, n_inc):
+        nonlocal escrituras_bloqueadas
+        for vista in (perdidas, n_inc):
+            try:
+                vista[0] = -1
+            except ValueError:
+                escrituras_bloqueadas += 1
+        llamadas.append((hechos, total, perdidas.shape[0], n_inc.shape[0], float(perdidas.sum())))
+
+    sin = simular(ead, pd, rho, 2500, 8, SEV, tamano_bloque=777)
+    con = simular(ead, pd, rho, 2500, 8, SEV, tamano_bloque=777, observador=observador)
+    assert _huellas(sin) == _huellas(con)
+    assert escrituras_bloqueadas == 2 * len(llamadas)
+    assert [c[0] for c in llamadas] == [777, 1554, 2331, 2500]
+    assert all(c[1] == 2500 and c[2] == c[0] and c[3] == c[0] for c in llamadas)
+    assert llamadas[-1][4] == float(sin.perdidas.sum())
+
+
+def test_excepcion_del_observador_detiene_la_simulacion():
+    class Alto(Exception):
+        pass
+
+    llamadas = []
+
+    def observador(hechos, total, perdidas, n_inc):
+        llamadas.append(hechos)
+        raise Alto
+
+    ead, pd, rho = _vectores(20)
+    with pytest.raises(Alto):
+        simular(ead, pd, rho, 2500, 8, SEV, tamano_bloque=500, observador=observador)
+    assert llamadas == [500]
+
+
+def test_tamano_de_bloque_no_positivo_se_rechaza():
+    ead, pd, rho = _vectores(5)
+    with pytest.raises(ErrorDominio):
+        simular(ead, pd, rho, 100, 1, SEV, tamano_bloque=0)

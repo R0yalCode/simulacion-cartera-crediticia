@@ -19,7 +19,6 @@ from app.config import (
     PUNTOS_ECDF,
     PUNTOS_HISTOGRAMA,
     SEVERIDAD_DEFECTO,
-    TAMANO_BLOQUE,
 )
 from app.domain.cartera import Cartera, Credito
 from app.domain.modelo import ParametrosSeveridad
@@ -167,7 +166,7 @@ def _ejecutar_simulacion(almacen: Almacen, sim_id: str, cartera: Cartera, escena
             almacen.actualizar_simulacion(sim_id, progreso=hechos / total)
 
         r: ResultadoSimulacion = simular(v["ead"], v["pd"], v["rho"], escenarios, semilla, severidad,
-                                         progreso=progreso, tamano_bloque=TAMANO_BLOQUE)
+                                         progreso=progreso)
         resultado = _calcular_resultados(r, cartera, confianza)
         resultado["tiempo_calculo_s"] = round(time.perf_counter() - inicio, 3)
         almacen.guardar_perdidas(sim_id, r.perdidas)

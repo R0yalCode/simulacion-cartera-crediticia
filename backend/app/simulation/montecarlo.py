@@ -7,6 +7,11 @@ Por cada escenario s se consumen 1 + 2n uniformes, en este orden fijo:
 - U_{n+1}..U_{2n}: generan Z^LGD_{i,s} = Φ⁻¹(U). LGD independiente de Z y de ε.
 
 Como el consumo es secuencial y por escenario, el resultado no depende del tamaño de bloque.
+Total consumido por una simulación: K = N·(1+2n) uniformes de una única instancia del LCG.
+
+Observador (opcional): tras cada bloque recibe (hechos, total, pérdidas[:hechos], n_inc[:hechos])
+como vistas de SOLO LECTURA; no recibe el generador, así que no puede alterar la secuencia ni la
+muestra. Si lanza una excepción, la simulación se detiene y la excepción se propaga.
 """
 
 from dataclasses import dataclass
@@ -18,7 +23,9 @@ from scipy.stats import norm
 from app.domain.modelo import ParametrosSeveridad, lgd_desde_normal, umbral_incumplimiento
 from app.errores import ErrorDominio
 from app.generators.lcg import LCG
-from app.config import TAMANO_BLOQUE
+from app.config import BLOQUE_MAXIMO, BLOQUE_MINIMO, PRESUPUESTO_UNIFORMES_BLOQUE
+
+Observador = Callable[[int, int, np.ndarray, np.ndarray], None]
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,17 @@ class ResultadoSimulacion:
     escenarios: int
 
 
+def tamano_bloque_adaptativo(n: int) -> int:
+    """Escenarios por bloque para una cartera de n créditos (no afecta a los resultados)."""
+    return max(BLOQUE_MINIMO, min(BLOQUE_MAXIMO, PRESUPUESTO_UNIFORMES_BLOQUE // (1 + 2 * n)))
+
+
+def _solo_lectura(a: np.ndarray) -> np.ndarray:
+    v = a.view()
+    v.setflags(write=False)
+    return v
+
+
 def simular(
     ead: np.ndarray,
     pd: np.ndarray,
@@ -37,7 +55,8 @@ def simular(
     semilla: int,
     severidad: ParametrosSeveridad,
     progreso: Optional[Callable[[int, int], None]] = None,
-    tamano_bloque: int = TAMANO_BLOQUE,
+    tamano_bloque: Optional[int] = None,
+    observador: Optional[Observador] = None,
 ) -> ResultadoSimulacion:
     ead = np.asarray(ead, dtype=np.float64)
     pd = np.asarray(pd, dtype=np.float64)
@@ -53,6 +72,11 @@ def simular(
         raise ErrorDominio("Cada ρ debe estar en [0, 1).")
     if np.any(~(ead > 0)):
         raise ErrorDominio("Cada EAD debe ser positiva.")
+
+    if tamano_bloque is None:
+        tamano_bloque = tamano_bloque_adaptativo(n)
+    if tamano_bloque < 1:
+        raise ErrorDominio("El tamaño de bloque debe ser positivo.")
 
     umbral = umbral_incumplimiento(pd)
     raiz_rho = np.sqrt(rho)
@@ -80,6 +104,8 @@ def simular(
         por_credito += defaults.sum(axis=0)
 
         hechos += b
+        if observador is not None:
+            observador(hechos, escenarios, _solo_lectura(perdidas[:hechos]), _solo_lectura(n_inc[:hechos]))
         if progreso is not None:
             progreso(hechos, escenarios)
 

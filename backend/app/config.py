@@ -20,7 +20,13 @@ CONFIANZA_DEFECTO = 0.99
 ESCENARIOS_DEFECTO = 100_000
 ESCENARIOS_MIN = 1_000
 ESCENARIOS_MAX = 1_000_000
-TAMANO_BLOQUE = 10_000
+# Bloque adaptativo de escenarios: la matriz de uniformes de un bloque tiene b·(1+2n) valores.
+# b(n) = clamp(⌊PRESUPUESTO_UNIFORMES_BLOQUE / (1+2n)⌋, BLOQUE_MINIMO, BLOQUE_MAXIMO): ≤ 16 MB de
+# uniformes por bloque y ≥ 20 bloques con 100 000 escenarios. El tamaño de bloque no altera los
+# resultados (consumo secuencial por escenario; ver tests/test_montecarlo.py).
+PRESUPUESTO_UNIFORMES_BLOQUE = 2_000_000
+BLOQUE_MINIMO = 256
+BLOQUE_MAXIMO = 5_000
 PUNTOS_HISTOGRAMA = 60
 PUNTOS_ECDF = 500
 
