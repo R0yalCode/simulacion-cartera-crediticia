@@ -275,6 +275,39 @@ def _resumen_simulacion(sim: dict) -> dict:
     }
 
 
+ESTADOS_TERMINALES = ("completada", "fallida", "cancelada")
+
+
+def evento_fin_desde_almacen(sim: dict) -> dict:
+    """Evento fin reconstruido desde SQLite (simulación terminada que ya no está en el registro)."""
+    fin = {"estado": sim["estado"], "version": 0}
+    if sim["estado"] == "completada" and sim["resultado"]:
+        fin["indicadores"] = sim["resultado"]["indicadores"]
+    if sim["error"]:
+        fin["error"] = sim["error"]
+    return fin
+
+
+def progreso_simulacion(almacen: Almacen, sim_id: str) -> dict:
+    """Última instantánea y estado de una simulación (alternativa por polling al flujo SSE, B2).
+
+    Si la simulación está en el registro en memoria se devuelve su última instantánea y, si ya
+    terminó, su evento fin. Si no lo está (terminada hace tiempo o el servidor se reinició), se
+    reconstruye el estado desde SQLite.
+    """
+    sim = almacen.obtener_simulacion(sim_id)
+    if sim is None:
+        raise NoEncontrado(f"No existe la simulación {sim_id}.")
+    lectura = _REGISTRO.leer(sim_id)
+    if lectura is None:
+        fin = evento_fin_desde_almacen(sim) if sim["estado"] in ESTADOS_TERMINALES else None
+        return {"estado": sim["estado"], "version": 0, "instantanea": None, "fin": fin}
+    instantanea = json.loads(lectura.datos) if lectura.datos else None
+    fin = json.loads(lectura.fin) if lectura.fin else None
+    estado = fin["estado"] if fin else (instantanea["estado"] if instantanea else sim["estado"])
+    return {"estado": estado, "version": lectura.version, "instantanea": instantanea, "fin": fin}
+
+
 def listar_simulaciones(almacen: Almacen) -> list[dict]:
     return [_resumen_simulacion(s) for s in almacen.listar_simulaciones()]
 
