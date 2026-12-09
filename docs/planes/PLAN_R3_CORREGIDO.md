@@ -4,7 +4,7 @@
 |---|---|
 | Proyecto | `simulacion-cartera-crediticia` |
 | Base | `main` en `9ff375b`; referencia: `AUDITORIA_Y_PLAN_MODERNIZACION_LIQUID_GLASS.md` (sin versionar, se conserva intacto) |
-| Versión del plan | 6.2 (2026-12-09): D8 revisada (tema Liquid Glass claro) y revisión A1-R1. El resto de la versión 6.1 no cambia |
+| Versión del plan | 6.3 (2026-12-09): D8 definitiva «Graphite & Petroleum Blue» y revisiones A1-R2 y A7-R2. El resto de la versión 6.2 no cambia |
 | Estado | **Aprobado** por R0yalCode el 2026-12-08 («AUTORIZO LA IMPLEMENTACIÓN DEL PLAN R3, VERSIÓN 6»). El avance de cada tarea se registra en la bitácora local, no en este documento |
 | Ubicación definitiva (D12) | `docs/planes/PLAN_R3_CORREGIDO.md`. Es viable: `docs/` ya existe (`docs/metodologia/`) y `docs/planes/` se creará. Se copiará allí solo tras la autorización, en su **versión sin correos** (§2B) |
 | Condición para empezar | Cumplida el 2026-12-08 |
@@ -52,7 +52,7 @@ Convenciones:
 | D5 | Inter local | `@fontsource-variable/inter`, sin peticiones a terceros |
 | D6 | Simulación como inicio | La ruta `/` muestra la simulación; el Panel sigue en el menú |
 | D7 | Exportación CSV por su utilidad | Dos unidades funcionales (C15 y C16, §6.3), cada una con su uso concreto |
-| D8 | Tema Liquid Glass **claro** (revisado por R0yalCode el 2026-12-09; sustituye al tema oscuro aprobado el 2026-12-08) | Solo claro. Se implementa como revisión A1-R1 de A1 (Dan-San837) y revisión A7-R1 de las gráficas (7777-C); conserva Inter, animaciones, componentes, API y la posición exacta de VaR y ES |
+| D8 | Identidad **Graphite & Petroleum Blue** (definitiva, aprobada por R0yalCode el 2026-12-09) | Tema oscuro sobrio con Liquid Glass refinado: fondo grafito liso sin gradientes, tarjetas grafito ligeramente translúcidas, bordes finos, sombras naturales, desenfoque moderado y radios moderados. Acento único azul acero; colores semánticos apagados (VaR acero continuo, ES ámbar discontinuo, E[L] petróleo, incumplimiento terracota, éxito salvia, error rojo apagado). WCAG AA. Historial de D8: oscuro (2026-12-08) → claro (A1-R1/A7-R1) → gris (solo vista previa, no implementado) → Graphite & Petroleum Blue (A1-R2/A7-R2) |
 | D9 | CTA al terminar | Sin redirección automática; botones «Ver resultados completos» y «Comparar» |
 | D10 | Conservar el trabajo anterior | No se tocan los worktrees `../r2-worktrees/*`, las ramas R2, el documento de auditoría ni los registros existentes. La bitácora solo recibe **filas nuevas** de R3 |
 | D11 | E[L]: cerrada sin cambios de código | **Cerrada** (R0yalCode, 2026-12-08). No se modifican el motor, el LCG ni el cálculo de referencia de E[L]. El solapamiento se documenta como **nota técnica** en C11 (§6.3). La evidencia está en §4.4 y en `R3_verificaciones/d11/INFORME_D11.md`; C6 la automatiza como prueba. Ampliar los diagnósticos es trabajo **opcional posterior** y no bloquea |
@@ -801,5 +801,7 @@ Los scripts no se versionan: están fuera del repositorio. Lo que comprueban se 
 |---|---|---|---|---|
 | A1-R1 | A1 (y componentes de A2, mismo responsable) | Dan-San837 | D8 revisada: tema Liquid Glass claro (2026-12-09) | Tokens, superficies de vidrio, capa de compatibilidad adaptada, componentes con variables neutras y tintes claros; contraste WCAG AA verificado |
 | A7-R1 | A7 (y A9, mismo responsable) | 7777-C | D8 revisada | Colores y tema de las gráficas sobre fondo claro; VaR y ES siguen en su valor exacto |
+| A1-R2 | A1 (y componentes de A2, mismo responsable) | Dan-San837 | D8 definitiva: Graphite & Petroleum Blue (2026-12-09) | Tokens grafito, superficies refinadas sin efectos decorativos, capa de compatibilidad traducida, tintes semánticos en Alerta y Badges; contraste WCAG AA verificado (pruebas y auditoría de los textos renderizados) |
+| A7-R2 | A7 (y A9, mismo responsable) | 7777-C | D8 definitiva | Histograma azul acero (barras al 60 %), VaR acero continuo, ES ámbar discontinuo, ejes y cuadrícula discretos, tooltip grafito; insignias de TarjetaGrafica con el acento acero; VaR y ES siguen en su valor exacto |
 
 Las revisiones son commits nuevos: no se modifican ni reescriben los commits de las tareas originales.
