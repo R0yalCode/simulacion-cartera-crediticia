@@ -178,6 +178,14 @@ export interface ModeloDescripcion {
   nombre: string;
   formula: string;
   parametros: Record<string, string | number>;
+  /** Fórmula en LaTeX (KaTeX); el backend es la fuente de verdad de los modelos implementados. */
+  formula_latex: string;
+  /** Etapa de la cadena de cálculo: 1 Generación … 7 Medición. */
+  etapa: { numero: number; nombre: string };
+  /** «calculo»: paso que ejecuta el motor; «explicativa»: fórmula que explica el modelo sin usarse en el cálculo. */
+  uso: "calculo" | "explicativa";
+  /** Ids de los modelos a los que alimenta este. */
+  relaciones: string[];
 }
 
 export interface Modelos {
