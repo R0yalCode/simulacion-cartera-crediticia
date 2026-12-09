@@ -34,7 +34,71 @@ export interface Severidad {
   delta: number;
 }
 
-export type EstadoSimulacion = "en_cola" | "ejecutando" | "completada" | "fallida";
+export type EstadoSimulacion = "en_cola" | "ejecutando" | "completada" | "fallida" | "cancelada";
+
+// --- Seguimiento en vivo (ronda 3, B4) ------------------------------------------------------
+// Contrato de las instantáneas: lo fija el backend en simulation/instantaneas.py (A14) y su
+// fixture backend/tests/fixtures/instantanea.json. El registro (A15) añade `version` al publicar.
+
+export interface IndicadoresParciales {
+  perdida_esperada: number;
+  perdida_minima: number;
+  perdida_maxima: number;
+  desviacion_estandar: number;
+  var: number;
+  expected_shortfall: number;
+  confianza: number;
+  frecuencia_incumplimiento_media: number;
+  /** IC 95 % asintótico del VaR (estadísticos de orden): solo presentación. */
+  var_ic95: [number, number];
+}
+
+export interface Instantanea {
+  simulacion_id: string;
+  estado: EstadoSimulacion;
+  hechos: number;
+  total: number;
+  progreso: number;
+  transcurrido_s: number | null;
+  escenarios_por_s: number | null;
+  eta_s: number | null;
+  indicadores: IndicadoresParciales;
+  referencias: { pd_media: number };
+  histograma: { aristas: number[]; cuentas: number[] };
+  cola: { umbral: number; escenarios: number; aristas: number[]; cuentas: number[] };
+  incumplimientos: { numero_incumplimientos: number[]; escenarios: number[] };
+  serie: {
+    escenarios: number[];
+    var: number[];
+    expected_shortfall: number[];
+    perdida_esperada: number[];
+    frecuencia_incumplimiento: number[];
+    var_ic_rel: (number | null)[];
+    el_error_rel: (number | null)[];
+  };
+}
+
+/** Instantánea tal como la publica el registro: con versión monótona. */
+export type InstantaneaPublicada = Instantanea & { version: number };
+
+/** Evento final del flujo: estado terminal e indicadores (o error). */
+export interface EventoFin {
+  estado: "completada" | "fallida" | "cancelada";
+  indicadores?: Indicadores;
+  error?: string;
+  version: number;
+}
+
+/**
+ * Respuesta de GET /simulations/{id}/progress (alternativa por polling, B2): la misma información
+ * que el flujo SSE en una sola lectura.
+ */
+export interface ProgresoSimulacion {
+  estado: EstadoSimulacion;
+  version: number;
+  instantanea: InstantaneaPublicada | null;
+  fin: EventoFin | null;
+}
 
 export interface Indicadores {
   perdida_esperada: number;

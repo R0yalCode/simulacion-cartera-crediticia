@@ -12,6 +12,6 @@ export const fmtFecha = (iso: string) =>
   new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
 
 export const etiquetaEstado = (estado: string) =>
-  ({ en_cola: "En cola", ejecutando: "Ejecutando", completada: "Completada", fallida: "Fallida" })[estado] ?? estado;
+  ({ en_cola: "En cola", ejecutando: "Ejecutando", completada: "Completada", fallida: "Fallida", cancelada: "Cancelada" } as Record<string, string>)[estado] ?? estado;
 
 export const CONFIANZA_OPCIONES = [0.95, 0.99, 0.995];
