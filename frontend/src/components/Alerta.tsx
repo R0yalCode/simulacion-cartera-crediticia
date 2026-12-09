@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 
 type Tipo = "info" | "exito" | "advertencia" | "error";
 
-// Alertas sobre vidrio con fondo tintado (ronda 3, A2). Se conservan textos y roles.
+// Alertas sobre vidrio con fondo tintado (ronda 3, A2; tintes semánticos Graphite & Petroleum Blue en A1-R2). Se conservan textos y roles.
 const ESTILOS: Record<Tipo, string> = {
-  info: "border-[rgb(147_197_253/0.3)] bg-[rgb(147_197_253/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-info",
-  exito: "border-[rgb(52_211_153/0.35)] bg-[rgb(52_211_153/0.12)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-exito",
-  advertencia: "border-[rgb(251_191_36/0.35)] bg-[rgb(251_191_36/0.12)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-advertencia",
-  error: "border-[rgb(248_113_113/0.35)] bg-[rgb(248_113_113/0.12)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-error-texto",
+  info: "border-[rgb(143_174_204/0.3)] bg-[rgb(143_174_204/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-info",
+  exito: "border-[rgb(131_165_139/0.35)] bg-[rgb(131_165_139/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-exito",
+  advertencia: "border-[rgb(198_163_106/0.35)] bg-[rgb(198_163_106/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-advertencia",
+  error: "border-[rgb(184_121_128/0.35)] bg-[rgb(184_121_128/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-error-texto",
 };
 
 export function Alerta({ tipo = "info", titulo, children }: { tipo?: Tipo; titulo?: string; children?: ReactNode }) {

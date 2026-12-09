@@ -48,7 +48,7 @@ export function GlassCard({
     <Contenedor className={`glass-${nivel} relative overflow-hidden text-lg-texto-1 ${RELLENO[nivel]} ${className}`} data-nivel={nivel}>
       {acento && <span aria-hidden="true" data-acento={acento} className={`absolute inset-y-0 left-0 w-[3px] ${COLOR_ACENTO[acento]}`} />}
       {conCabecera && (
-        <header className="mb-4 flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
+        <header className="mb-4 flex items-start justify-between gap-4 border-b border-[var(--lg-separador)] pb-4">
           <div className="min-w-0">
             {etiqueta !== undefined && <p className="text-xs font-semibold uppercase tracking-wide text-lg-texto-2">{etiqueta}</p>}
             {titulo !== undefined && <Titulo className="mt-0.5 text-base font-semibold text-lg-texto-1 sm:text-lg">{titulo}</Titulo>}
