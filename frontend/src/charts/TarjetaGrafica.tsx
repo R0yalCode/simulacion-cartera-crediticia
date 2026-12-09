@@ -52,7 +52,7 @@ export function TarjetaGrafica({
       nivel="n1" titulo={titulo} descripcion={explicacion} acento={acento} className={className}
       acciones={insignia ? (
         <span data-modo={modo} className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-          modo === "vivo" ? "border-[rgb(56_189_248/0.4)] bg-[rgb(56_189_248/0.12)] text-lg-acento" : "border-white/[0.16] text-lg-texto-2"}`}>
+          modo === "vivo" ? "border-[rgb(3_105_161/0.3)] bg-[rgb(3_105_161/0.1)] text-lg-acento" : "border-[var(--lg-contorno-fuerte)] text-lg-texto-2"}`}>
           {insignia}
         </span>
       ) : undefined}
