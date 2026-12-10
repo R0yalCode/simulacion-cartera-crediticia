@@ -16,12 +16,8 @@ El cálculo se realiza íntegramente en un backend en Python (FastAPI, NumPy, Sc
 6. [Instalación](#6-instalación)
 7. [Ejecución del sistema](#7-ejecución-del-sistema)
 8. [Uso de la aplicación](#8-uso-de-la-aplicación)
-9. [API REST](#9-api-rest)
-10. [Estructura del proyecto](#10-estructura-del-proyecto)
-11. [Pruebas y validación](#11-pruebas-y-validación)
-12. [Consideraciones y limitaciones](#12-consideraciones-y-limitaciones)
-13. [Estado del proyecto y contribuciones](#13-estado-del-proyecto-y-contribuciones)
-14. [Licencia](#14-licencia)
+9. [Estructura del proyecto](#9-estructura-del-proyecto)
+10. [Pruebas y validación](#10-pruebas-y-validación)
 
 ---
 
@@ -202,41 +198,28 @@ $E[LGD]$ no tiene forma cerrada con este modelo, así que se estima con una mues
 
 ## 4. Tecnologías utilizadas
 
-Las versiones son los mínimos declarados en `backend/requirements*.txt` y los rangos de `frontend/package.json`.
+**Backend**
 
-### Backend
+- Python
+- FastAPI
+- Uvicorn
+- Pydantic
+- NumPy
+- SciPy
+- SQLite
+- pytest
 
-| Tecnología | Versión | Uso |
-|---|---|---|
-| Python | 3.12 o superior | Lenguaje del backend |
-| FastAPI | ≥ 0.110 | API REST y flujo SSE |
-| Uvicorn | ≥ 0.29 | Servidor ASGI |
-| Pydantic | ≥ 2.6 | Validación de las peticiones |
-| NumPy | ≥ 2.0 | Cálculo vectorizado y LCG por bloques |
-| SciPy | ≥ 1.13 | $\Phi$, $\Phi^{-1}$, logística y pruebas estadísticas |
-| SQLite (biblioteca estándar) | — | Persistencia de carteras, simulaciones y validaciones |
-| pytest / httpx | ≥ 8 / ≥ 0.27 | Pruebas (solo desarrollo) |
+**Frontend**
 
-### Frontend
-
-| Tecnología | Versión | Uso |
-|---|---|---|
-| React / React DOM | ^19.3 | Interfaz de usuario |
-| TypeScript | ^5.9 | Tipado estático |
-| Vite | ^7.3 | Servidor de desarrollo, proxy y compilación |
-| React Router | ^7.18 | Navegación entre páginas |
-| Tailwind CSS | ^4.3 | Estilos |
-| Recharts | ^3.11 | Gráficas |
-| KaTeX | ^0.19 | Renderizado de fórmulas (componente aún no integrado) |
-| Inter (`@fontsource-variable/inter`) | ^5.3 | Tipografía |
-| Vitest, Testing Library, jsdom | ^3.2 / ^16.3 / ^26.1 | Pruebas |
-
-### Almacenamiento
-
-- `backend/data/app.db`: base SQLite con carteras, simulaciones y validaciones.
-- `backend/data/perdidas/`: vectores de pérdidas simuladas en formato NumPy.
-
-La carpeta se crea automáticamente al iniciar el backend y está excluida de Git.
+- React
+- TypeScript
+- Vite
+- React Router
+- Tailwind CSS
+- Recharts
+- KaTeX
+- Vitest
+- Testing Library
 
 ---
 
@@ -444,40 +427,7 @@ El historial lista todas las ejecuciones. Se pueden seleccionar de 2 a 4 simulac
 
 ---
 
-## 9. API REST
-
-Todas las rutas cuelgan de `/api/v1`. La documentación interactiva completa está en `/docs` con el backend en marcha.
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/health` | Estado del servicio |
-| POST | `/portfolios` | Crear cartera desde CSV (`nombre`, `contenido_csv`) |
-| POST | `/portfolios/sintetica` | Crear cartera sintética (`numero_creditos`, `semilla`) |
-| GET | `/portfolios` | Listar carteras |
-| GET | `/portfolios/{id}` | Resumen de una cartera |
-| GET | `/portfolios/{id}/credits` | Créditos paginados (`desplazamiento`, `limite`) |
-| POST | `/simulations` | Iniciar simulación (responde 202) |
-| GET | `/simulations` | Listar simulaciones |
-| GET | `/simulations/{id}` | Estado de una simulación |
-| POST | `/simulations/{id}/cancel` | Solicitar la cancelación |
-| GET | `/simulations/{id}/progress` | Última instantánea de progreso (consulta puntual) |
-| GET | `/simulations/{id}/stream` | Progreso en vivo mediante Server-Sent Events |
-| GET | `/simulations/{id}/results` | Resultados completos |
-| GET | `/simulations/{id}/expected-loss-check` | Verificación de la pérdida esperada |
-| GET | `/models` | Modelos, fórmulas, parámetros por defecto y supuestos |
-| POST | `/validation` | Pruebas estadísticas del generador (`semilla`, `muestra`) |
-
-Ejemplo con la API en marcha:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/portfolios/sintetica \
-     -H "Content-Type: application/json" \
-     -d '{"numero_creditos": 50}'
-```
-
----
-
-## 10. Estructura del proyecto
+## 9. Estructura del proyecto
 
 ```text
 simulacion-cartera-crediticia/
@@ -520,9 +470,9 @@ simulacion-cartera-crediticia/
 
 ---
 
-## 11. Pruebas y validación
+## 10. Pruebas y validación
 
-### 11.1 Backend
+### 10.1 Backend
 
 Con el entorno virtual activado:
 
@@ -533,7 +483,7 @@ python -m pytest
 
 Ejecuta las pruebas de `backend/tests/` (la configuración está en `pytest.ini`).
 
-### 11.2 Frontend
+### 10.2 Frontend
 
 ```bash
 cd frontend
@@ -542,7 +492,7 @@ npm test            # pruebas con Vitest (vitest run)
 npm run build       # comprobación de tipos y compilación de producción
 ```
 
-### 11.3 Qué se comprueba del modelo
+### 10.3 Qué se comprueba del modelo
 
 | Aspecto | Qué verifican las pruebas |
 |---|---|
@@ -556,60 +506,3 @@ npm run build       # comprobación de tipos y compilación de producción
 | Frontend | Renderizado de páginas, estados de carga y error, gráficas, formato numérico y cliente de la API |
 
 Las pruebas comprueban el comportamiento en los casos que cubren; **no son una demostración matemática** de que el modelo sea correcto en general. Las pruebas estadísticas del generador miden propiedades concretas (distribución marginal y autocorrelación serial) con una muestra finita.
-
----
-
-## 12. Consideraciones y limitaciones
-
-### Supuestos del modelo
-
-- La EAD de cada crédito es determinista.
-- Severidad independiente del incumplimiento y del factor sistemático (no modela la relación entre PD y LGD en crisis).
-- Un único conjunto de parámetros Johnson SU para toda la cartera.
-- Un solo factor sistemático gaussiano: no representa dependencia sectorial ni dependencia de cola más fuerte que la gaussiana.
-- Horizonte de un periodo, sin migraciones de calificación.
-
-### Naturaleza de los resultados
-
-- **Resultados de simulación:** VaR, ES y pérdida esperada son **estimaciones estadísticas** con error de muestreo; varían con la semilla y el número de escenarios.
-- **Reproducibilidad:** la misma cartera, configuración y semilla producen exactamente los mismos resultados. Esto es una propiedad del cálculo, no una garantía de exactitud.
-- **Validación del generador:** no rechazar H0 no demuestra que los números sean independientes ni perfectamente uniformes. χ² y KS solo examinan la distribución marginal; Ljung–Box, la autocorrelación serial. Los dos KS son equivalentes cuando $\Phi^{-1}$ es exacta, así que no aportan evidencia independiente.
-- **Periodo del LCG:** el periodo completo garantiza que no se repiten valores dentro de una simulación, pero no demuestra independencia estadística. Un LCG de módulo $2^{32}$ no es adecuado para aplicaciones criptográficas.
-- **Verificación de E[L]:** es una comprobación con tolerancia estadística, válida solo bajo el supuesto de independencia entre incumplimiento y severidad.
-
-### Limitaciones técnicas
-
-- Los parámetros de severidad por defecto **no están calibrados**.
-- El progreso en vivo (SSE) requiere un único proceso de Uvicorn.
-- Como máximo dos simulaciones se ejecutan en paralelo; las demás esperan en cola.
-- Cartera CSV: máximo 5 000 créditos y 2 MB. Cartera sintética: 10 a 1 000 créditos.
-- La aplicación está pensada para uso local: no tiene autenticación ni configuración de despliegue.
-
-### Pendiente de integrar en la interfaz
-
-- Seguimiento en vivo por SSE (la interfaz usa consultas periódicas al estado).
-- Botón de cancelación de simulaciones.
-- Fórmulas con KaTeX, ayudas contextuales de los parámetros y nuevos componentes visuales.
-
----
-
-## 13. Estado del proyecto y contribuciones
-
-### Estado
-
-Proyecto académico en desarrollo activo. La primera fase está completa: modelo, motor Monte Carlo, medidas de riesgo, validaciones, API, interfaz, historial y comparación. La ronda de modernización en curso ya incorporó en el backend el seguimiento en vivo (SSE), la cancelación y el rechazo de simulaciones duplicadas, y en el frontend varios componentes y utilidades que aún falta conectar a las páginas (ver [funcionalidades en desarrollo](#funcionalidades-en-desarrollo-no-integradas-en-la-interfaz)).
-
-### Cómo contribuir
-
-1. Cree una rama `feature/<descripción>` a partir de `develop`.
-2. Haga commits pequeños con el formato Conventional Commits, por ejemplo `feat(simulation): ...`, `fix(api): ...`, `docs(readme): ...` o `test(frontend): ...`.
-3. Antes de proponer el cambio, ejecute las pruebas del backend y, en el frontend, `npm run typecheck`, `npm test` y `npm run build`.
-4. Proponga la integración en `develop`. La rama `main` recibe solo versiones estables.
-
-Los procedimientos internos de revisión de tareas están en [`docs/revisiones/`](docs/revisiones/). Las personas que han contribuido figuran en el historial de commits del repositorio.
-
----
-
-## 14. Licencia
-
-Distribuido bajo la licencia MIT. Consulte el archivo [`LICENSE`](LICENSE).
