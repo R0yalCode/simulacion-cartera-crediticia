@@ -1,6 +1,11 @@
 """Rutas REST de la primera fase. Todo cálculo ocurre en el backend."""
 
+import asyncio
+import json
+import time
+
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.schemas import CargaCSV, CreacionSintetica, SimulacionIn, ValidacionIn
 from app.config import ALFA_SIGNIFICANCIA, CONFIANZA_DEFECTO, SEVERIDAD_DEFECTO, SEMILLA_DEFECTO
@@ -70,6 +75,73 @@ def estado_simulacion(sim_id: str, request: Request):
     return cu.obtener_simulacion(_almacen(request), sim_id)
 
 
+# Seguimiento en vivo (ronda 3, B2) --------------------------------------------------
+# El flujo SSE lee el registro en memoria (services/casos_uso.registro_progreso): exige un único
+# proceso de Uvicorn. Es asíncrono para no ocupar un hilo del servidor por cliente conectado.
+INTERVALO_SONDEO_S = 0.1
+INTERVALO_LATIDO_S = 15.0
+REINTENTO_MS = 2000
+
+
+def _evento(tipo: str, datos: str, version: int | None = None) -> str:
+    cabecera = f"id: {version}\n" if version is not None else ""
+    return f"{cabecera}event: {tipo}\ndata: {datos}\n\n"
+
+
+@router.post("/simulations/{sim_id}/cancel", status_code=202)
+def cancelar(sim_id: str, request: Request):
+    return cu.cancelar_simulacion(_almacen(request), sim_id)
+
+
+@router.get("/simulations/{sim_id}/progress")
+def progreso(sim_id: str, request: Request):
+    return cu.progreso_simulacion(_almacen(request), sim_id)
+
+
+@router.get("/simulations/{sim_id}/stream")
+async def flujo(sim_id: str, request: Request):
+    almacen = _almacen(request)
+    if await asyncio.to_thread(almacen.obtener_simulacion, sim_id) is None:
+        cu.progreso_simulacion(almacen, sim_id)  # lanza NoEncontrado → 404
+    registro = cu.registro_progreso()
+
+    async def eventos():
+        yield f"retry: {REINTENTO_MS}\n\n"
+        version_enviada, estado_enviado, ultimo_envio = 0, None, time.monotonic()
+        while not await request.is_disconnected():
+            lectura = registro.leer(sim_id)
+            if lectura is None:
+                # Fuera del registro: terminada hace tiempo o servidor reiniciado → estado desde SQLite.
+                sim = await asyncio.to_thread(almacen.obtener_simulacion, sim_id)
+                if sim["estado"] in cu.ESTADOS_TERMINALES:
+                    yield _evento("fin", json.dumps(cu.evento_fin_desde_almacen(sim), ensure_ascii=False))
+                    return
+                if sim["estado"] != estado_enviado:
+                    estado_enviado = sim["estado"]
+                    yield _evento("estado", json.dumps({"estado": estado_enviado}))
+                    ultimo_envio = time.monotonic()
+            else:
+                if lectura.datos and json.loads(lectura.datos)["version"] > version_enviada:
+                    version_enviada = json.loads(lectura.datos)["version"]
+                    yield _evento("progreso", lectura.datos, version_enviada)
+                    ultimo_envio = time.monotonic()
+                elif not lectura.datos and estado_enviado is None:
+                    sim = await asyncio.to_thread(almacen.obtener_simulacion, sim_id)
+                    estado_enviado = sim["estado"]
+                    yield _evento("estado", json.dumps({"estado": estado_enviado}))
+                    ultimo_envio = time.monotonic()
+                if lectura.fin:
+                    yield _evento("fin", lectura.fin, lectura.version)
+                    return
+            if time.monotonic() - ultimo_envio >= INTERVALO_LATIDO_S:
+                yield ": latido\n\n"
+                ultimo_envio = time.monotonic()
+            await asyncio.sleep(INTERVALO_SONDEO_S)
+
+    return StreamingResponse(eventos(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.get("/simulations/{sim_id}/results")
 def resultados(sim_id: str, request: Request):
     return cu.resultados_simulacion(_almacen(request), sim_id)
@@ -93,23 +165,39 @@ def modelos():
         "modelos": [
             {"id": "lcg", "nombre": "Generador congruencial lineal",
              "formula": "X(n+1) = (a·X(n) + c) mod m;  U = (X + 1/2)/m",
-             "parametros": {"a": 1664525, "c": 1013904223, "m": 2**32}},
+             "parametros": {"a": 1664525, "c": 1013904223, "m": 2**32},
+             "formula_latex": r"X_{n+1} = (a X_n + c) \bmod m,\quad U_n = \frac{X_n + 1/2}{m}",
+             "etapa": {"numero": 1, "nombre": "Generación"}, "uso": "calculo", "relaciones": ["normal"]},
             {"id": "normal", "nombre": "Transformación a normal estándar",
-             "formula": "Z = Φ⁻¹(U)", "parametros": {}},
+             "formula": "Z = Φ⁻¹(U)", "parametros": {},
+             "formula_latex": r"Z = \Phi^{-1}(U)",
+             "etapa": {"numero": 2, "nombre": "Transformación"}, "uso": "calculo", "relaciones": ["incumplimiento", "johnson_su"]},
             {"id": "incumplimiento", "nombre": "Incumplimiento de un factor gaussiano",
              "formula": "X_i = √ρ_i·Z + √(1−ρ_i)·ε_i;  D_i = 1{X_i < Φ⁻¹(PD_i)}",
-             "parametros": {"PD_i": "por crédito", "ρ_i": "por crédito"}},
+             "parametros": {"PD_i": "por crédito", "ρ_i": "por crédito"},
+             "formula_latex": r"X_i = \sqrt{\rho_i}\,Z + \sqrt{1-\rho_i}\,\varepsilon_i,\quad D_i = \mathbb{1}\{X_i < \Phi^{-1}(PD_i)\}",
+             "etapa": {"numero": 3, "nombre": "Incumplimiento"}, "uso": "calculo", "relaciones": ["perdida"]},
             {"id": "probabilidad_condicional", "nombre": "Probabilidad condicional de incumplimiento",
-             "formula": "p_i(z) = Φ((Φ⁻¹(PD_i) − √ρ_i·z)/√(1−ρ_i))", "parametros": {}},
+             "formula": "p_i(z) = Φ((Φ⁻¹(PD_i) − √ρ_i·z)/√(1−ρ_i))", "parametros": {},
+             "formula_latex": r"p_i(z) = \Phi\!\left(\frac{\Phi^{-1}(PD_i) - \sqrt{\rho_i}\,z}{\sqrt{1-\rho_i}}\right)",
+             "etapa": {"numero": 3, "nombre": "Incumplimiento"}, "uso": "explicativa", "relaciones": ["incumplimiento"]},
             {"id": "johnson_su", "nombre": "Severidad Johnson SU con transformación logística",
              "formula": "Y = ξ + λ·sinh((Z−γ)/δ);  LGD = 1/(1 + exp(−Y))",
-             "parametros": {"xi": "ξ", "lam": "λ > 0", "gamma": "γ", "delta": "δ > 0"}},
+             "parametros": {"xi": "ξ", "lam": "λ > 0", "gamma": "γ", "delta": "δ > 0"},
+             "formula_latex": r"Y = \xi + \lambda \sinh\!\left(\frac{Z_{LGD} - \gamma}{\delta}\right),\quad LGD = \frac{1}{1+e^{-Y}}",
+             "etapa": {"numero": 4, "nombre": "Severidad"}, "uso": "calculo", "relaciones": ["perdida"]},
             {"id": "perdida", "nombre": "Pérdida individual y agregada",
-             "formula": "L_i = EAD_i·LGD_i·D_i;  L = Σ_i L_i", "parametros": {"EAD_i": "por crédito"}},
+             "formula": "L_i = EAD_i·LGD_i·D_i;  L = Σ_i L_i", "parametros": {"EAD_i": "por crédito"},
+             "formula_latex": r"L_i = EAD_i \cdot LGD_i \cdot D_i,\quad L = \sum_{i=1}^{n} L_i",
+             "etapa": {"numero": 5, "nombre": "Agregación"}, "uso": "calculo", "relaciones": ["var", "es"]},
             {"id": "var", "nombre": "Value at Risk",
-             "formula": "VaR_α = F_L⁻¹(α)  (estadístico de orden ⌈αN⌉)", "parametros": {"alfa": "confianza"}},
+             "formula": "VaR_α = F_L⁻¹(α)  (estadístico de orden ⌈αN⌉)", "parametros": {"alfa": "confianza"},
+             "formula_latex": r"\mathrm{VaR}_\alpha = L_{(\lceil \alpha N \rceil)}",
+             "etapa": {"numero": 6, "nombre": "Medición"}, "uso": "calculo", "relaciones": ["es"]},
             {"id": "es", "nombre": "Expected Shortfall",
-             "formula": "ES_α = VaR_α + Σ(L_s − VaR_α)⁺ / ((1−α)N)", "parametros": {"alfa": "confianza"}},
+             "formula": "ES_α = VaR_α + Σ(L_s − VaR_α)⁺ / ((1−α)N)", "parametros": {"alfa": "confianza"},
+             "formula_latex": r"\mathrm{ES}_\alpha = \mathrm{VaR}_\alpha + \frac{1}{(1-\alpha)N}\sum_{s=1}^{N}(L_s - \mathrm{VaR}_\alpha)^+",
+             "etapa": {"numero": 7, "nombre": "Medición"}, "uso": "calculo", "relaciones": []},
         ],
         "supuestos": [
             "LGD normal independiente por crédito y escenario, distinta de Z y de ε_i.",

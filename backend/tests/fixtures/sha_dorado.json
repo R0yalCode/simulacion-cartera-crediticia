@@ -1,0 +1,69 @@
+{
+  "descripcion": "Huellas SHA-256 de simular() calculadas con el motor de main 9ff375b (develop 5c1dd90, árbol idéntico). Cualquier cambio del motor debe reproducirlas byte a byte.",
+  "origen": "9ff375b",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "nota": "Las huellas dependen de la aritmética de NumPy/SciPy; si se actualizan esas librerías y cambian, hay que investigar antes de regenerarlas.",
+  "casos": [
+    {
+      "n": 20,
+      "semilla_cartera": 5,
+      "escenarios": 2500,
+      "semilla": 3,
+      "severidad": {
+        "xi": 0.0,
+        "lam": 1.0,
+        "gamma": 0.0,
+        "delta": 1.0
+      },
+      "sha256_perdidas": "c77f4dfeeaadc38510d305094b90ece73d857eee13e48a66d4e5cd4956bf5b46",
+      "sha256_n_incumplimientos": "b9d603a941b9a77f6cde5687ab06664be0ba149e60f6cfb1c25e24a9cc35ac29",
+      "sha256_incumplimientos_por_credito": "92c7f048989c31e500d4a8f5744e3d934f074bae99d9a69cc973a5d34e9e9b2a"
+    },
+    {
+      "n": 200,
+      "semilla_cartera": 5,
+      "escenarios": 3001,
+      "semilla": 123456789,
+      "severidad": {
+        "xi": 0.0,
+        "lam": 1.0,
+        "gamma": 0.0,
+        "delta": 1.0
+      },
+      "sha256_perdidas": "8004f1248c72f024f79ebac0a9ae4f6f59c1a3860715e2167e7b80cd6a1df3e9",
+      "sha256_n_incumplimientos": "c42839daa7d940f657728fce0503fc3c6d4b2c43febe75b2c789086e67579dd4",
+      "sha256_incumplimientos_por_credito": "4c4db74152843f250fd30367005894cdd98fd3d5ece91db7faccf7b23057c7ab"
+    },
+    {
+      "n": 37,
+      "semilla_cartera": 9,
+      "escenarios": 1500,
+      "semilla": 0,
+      "severidad": {
+        "xi": 0.5,
+        "lam": 1.2,
+        "gamma": 0.1,
+        "delta": 1.5
+      },
+      "sha256_perdidas": "158ca8a217ec4f28aef4bb60a5d4573df2c8ccad7e98263a2bf264e0ee6a8699",
+      "sha256_n_incumplimientos": "277491cf810e9cd4d812432afd8b2f47c63b125297c682e6c2282e67458e3faf",
+      "sha256_incumplimientos_por_credito": "769cbf968bc17ecfc71d2ba9d14573cf8f4868906cb9001fc644997b77ef274f"
+    },
+    {
+      "n": 1,
+      "semilla_cartera": 5,
+      "escenarios": 1000,
+      "semilla": 4294967295,
+      "severidad": {
+        "xi": 0.0,
+        "lam": 1.0,
+        "gamma": 0.0,
+        "delta": 1.0
+      },
+      "sha256_perdidas": "ffe1be43e0a1d028917e3e3e0ce35e294bac15f2499d7305935995195366ec45",
+      "sha256_n_incumplimientos": "173697224dc1ac929101ec7e9ccddc547b208d6682b0d5513230f75c8786512f",
+      "sha256_incumplimientos_por_credito": "8e9bcd43f7a4b257953cbc2b531c31f6361278e8a9bdb19f9da72658ead1ec25"
+    }
+  ]
+}

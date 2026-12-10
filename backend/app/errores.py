@@ -19,6 +19,10 @@ class ConflictoError(RuntimeError):
         self.detalles = detalles
 
 
+class SimulacionCancelada(Exception):
+    """El usuario canceló la simulación; la lanza el observador del motor entre bloques (ronda 3, B3)."""
+
+
 class ValidacionCSV(ErrorDominio):
     """Errores por fila en la carga de una cartera CSV (HTTP 422)."""
 

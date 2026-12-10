@@ -1,6 +1,205 @@
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
-@layer base {
-  body { font-family: "Inter", ui-sans-serif, system-ui, sans-serif; }
-  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* =====================================================================================
+   Graphite & Petroleum Blue · tema oscuro sobrio con Liquid Glass refinado
+   (ronda 3, A1; revisión A1-R2 del 2026-12-09, decisión D8 definitiva aprobada por R0yalCode).
+   Sin gradientes decorativos ni resplandores: superficies grafito ligeramente translúcidas,
+   bordes finos, sombras naturales y desenfoque moderado. Colores de acento con significado.
+   ===================================================================================== */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Base */
+  --color-lg-fondo: #111820;
+  --color-lg-lateral: #19232e;
+
+  /* Texto (≥ 4,5:1 sobre tarjetas y superficies elevadas) */
+  --color-lg-texto-1: #e5e9ef;
+  --color-lg-texto-2: #aab4c2;
+  --color-lg-texto-3: #93a1b0;      /* #8493a3 de referencia daba 3,96:1 sobre superficies elevadas */
+  --color-lg-borde: #344351;        /* separa superficies (decorativo) */
+  --color-lg-borde-control: #66778a; /* delimita controles editables (≥ 3:1) */
+
+  /* Acento interactivo: azul acero */
+  --color-lg-acento: #8faecc;
+  --color-lg-acento-hover: #a7c1da;
+  --color-lg-acento-texto: #9dbad5;
+  --color-lg-sobre-acento: #111820;
+
+  /* Estados (texto ≥ 4,5:1 sobre su tinte al 10 %) */
+  --color-lg-exito: #9bbca2;          /* verde salvia #83a58b aclarado para texto */
+  --color-lg-advertencia: #d1b27f;    /* ámbar apagado #c6a36a aclarado para texto */
+  --color-lg-error: #b87980;          /* rojo apagado: gráficas y contornos */
+  --color-lg-error-texto: #d0a0a5;    /* rojo apagado aclarado para texto */
+  --color-lg-info: #9dbad5;
+  --color-lg-boton-advertencia: #c6a36a;
+  --color-lg-boton-advertencia-hover: #d1b27f;
+
+  /* Superficies opacas (alternativa sin desenfoque) */
+  --color-lg-n0-opaco: #19232e;
+  --color-lg-n1-opaco: #202c38;
+  --color-lg-n2-opaco: #293744;
+
+  /* Series de las gráficas: cada color con un significado */
+  --color-lg-serie-perdidas: #8faecc;        /* azul acero: distribución de pérdidas */
+  --color-lg-serie-var: #8faecc;             /* azul acero, línea continua */
+  --color-lg-serie-es: #c6a36a;              /* ámbar apagado, línea discontinua */
+  --color-lg-serie-el: #82a99c;              /* verde petróleo: pérdida esperada */
+  --color-lg-serie-incumplimiento: #c18478;  /* terracota: incumplimientos */
+  --color-lg-serie-cola: #b87980;            /* rojo apagado: pérdidas extremas */
+  --color-lg-serie-referencia: #93a1b0;      /* referencias teóricas */
+
+  /* Radios moderados */
+  --radius-lg-n2: 16px;
+  --radius-lg-n1: 12px;
+  --radius-lg-n0: 8px;
 }
+
+:root {
+  color-scheme: dark;
+  --lg-n0-fondo: rgb(25 35 46 / 0.9);
+  --lg-n1-fondo: rgb(32 44 56 / 0.92);
+  --lg-n2-fondo: rgb(41 55 68 / 0.95);
+  --lg-n0-contorno: #2c3a47;
+  --lg-n1-contorno: #344351;
+  --lg-n2-contorno: #3b4a59;
+  --lg-n1-desenfoque: blur(8px);
+  --lg-n2-desenfoque: blur(12px);
+  --lg-n1-sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -16px rgb(0 0 0 / 0.5);
+  --lg-n2-sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -20px rgb(0 0 0 / 0.6);
+  --lg-n0-sombra: inset 0 1px 2px rgb(0 0 0 / 0.25);
+  --lg-separador: #2c3a47;
+  --lg-contorno-sutil: #2c3a47;
+  --lg-contorno-fuerte: #3b4a59;
+  --lg-fila-hover: rgb(255 255 255 / 0.03);
+}
+
+@layer base {
+  html { background-color: var(--color-lg-fondo); }
+  body {
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    color: var(--color-lg-texto-1);
+    background-color: var(--color-lg-fondo);
+    -webkit-font-smoothing: antialiased;
+  }
+  code, .mono { font-family: var(--font-mono); }
+  input, select, textarea { background-color: var(--lg-n0-fondo); color: var(--color-lg-texto-1); }
+  :focus-visible { outline: 2px solid var(--color-lg-acento); outline-offset: 2px; }
+}
+
+@layer components {
+  .glass-n0 {
+    background-color: var(--lg-n0-fondo);
+    border: 1px solid var(--lg-n0-contorno);
+    border-radius: var(--radius-lg-n0);
+    box-shadow: var(--lg-n0-sombra);
+  }
+  .glass-n1 {
+    background-color: var(--lg-n1-fondo);
+    border: 1px solid var(--lg-n1-contorno);
+    border-radius: var(--radius-lg-n1);
+    box-shadow: var(--lg-n1-sombra);
+    -webkit-backdrop-filter: var(--lg-n1-desenfoque);
+    backdrop-filter: var(--lg-n1-desenfoque);
+  }
+  .glass-n2 {
+    background-color: var(--lg-n2-fondo);
+    border: 1px solid var(--lg-n2-contorno);
+    border-radius: var(--radius-lg-n2);
+    box-shadow: var(--lg-n2-sombra);
+    -webkit-backdrop-filter: var(--lg-n2-desenfoque);
+    backdrop-filter: var(--lg-n2-desenfoque);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --lg-n0-fondo: var(--color-lg-n0-opaco); --lg-n1-fondo: var(--color-lg-n1-opaco); --lg-n2-fondo: var(--color-lg-n2-opaco); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --lg-n0-fondo: var(--color-lg-n0-opaco); --lg-n1-fondo: var(--color-lg-n1-opaco); --lg-n2-fondo: var(--color-lg-n2-opaco);
+    --lg-n1-desenfoque: none; --lg-n2-desenfoque: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+  }
+}
+
+/* =====================================================================================
+   COMPAT-INICIO · Capa TEMPORAL de compatibilidad con las clases de color anteriores.
+
+   Por qué: las páginas de main 9ff375b tienen colores de tema claro escritos a mano. Mientras
+   no se rediseñan, estas reglas los traducen a los tokens Graphite & Petroleum Blue para que
+   `develop` sea coherente y legible en las ocho páginas.
+   Alcance: SOLO las clases antiguas que se usan hoy en src/ (inventario del 2026-12-08), una
+   regla por clase. No se redefine la paleta de Tailwind ni se tocan los tokens lg-* ni las
+   clases glass-*: los componentes nuevos no usan estas clases.
+   Las reglas están fuera de capas (@layer) para prevalecer sobre las utilidades de Tailwind.
+   Retirada: cada tarea que rediseña un archivo elimina sus clases antiguas — B7 (SimulacionPage),
+   B14 (ModelosPage), C1 (AppLayout), C2 (Dashboard y Cartera), C7 y C8 (Resultados, Historial,
+   Comparación), C10 (Validación). C3 elimina este bloque y comprueba que no queda ninguna clase
+   antigua. tests/tema.test.ts comprueba que toda clase antigua en uso tiene aquí su regla.
+   ===================================================================================== */
+
+/* Texto neutro */
+.text-slate-900, .text-slate-800, .text-slate-700, .text-slate-200 { color: var(--color-lg-texto-1); }
+.text-slate-600, .text-slate-500, .text-slate-300 { color: var(--color-lg-texto-2); }
+.text-slate-400 { color: var(--color-lg-texto-3); }
+.hover\:text-white:hover { color: var(--color-lg-texto-1); }
+
+/* Superficies neutras */
+.bg-white { background-color: var(--lg-n1-fondo); }
+.bg-slate-50 { background-color: var(--lg-n0-fondo); }
+.hover\:bg-slate-50:hover { background-color: var(--lg-fila-hover); }
+.bg-slate-100 { background-color: rgb(255 255 255 / 0.05); }
+.bg-slate-200 { background-color: #2c3a47; }
+.disabled\:bg-slate-300:disabled { background-color: #2c3a47; color: var(--color-lg-texto-3); }
+.bg-slate-900 { background-color: var(--color-lg-lateral); box-shadow: 1px 0 0 var(--color-lg-borde); }
+.hover\:bg-slate-800:hover { background-color: rgb(255 255 255 / 0.04); }
+
+/* Bordes, anillos y divisores neutros */
+.border-slate-200, .border-slate-800 { border-color: var(--color-lg-borde); }
+.border-slate-300, .hover\:border-slate-300:hover { border-color: var(--color-lg-borde-control); }
+.border-l-slate-400 { border-left-color: var(--color-lg-texto-3); }
+.ring-slate-200, .ring-slate-300 { --tw-ring-color: var(--color-lg-borde); }
+.divide-slate-200 > :not(:last-child), .divide-slate-100 > :not(:last-child) { border-color: var(--lg-separador); }
+
+/* Acento: azul acero con texto grafito */
+.bg-indigo-600 { background-color: var(--color-lg-acento); color: var(--color-lg-sobre-acento); }
+.hover\:bg-indigo-700:hover { background-color: var(--color-lg-acento-hover); }
+.text-indigo-600, .text-indigo-700, .text-indigo-300, .file\:text-indigo-700::file-selector-button { color: var(--color-lg-acento-texto); }
+.hover\:text-indigo-800:hover { color: var(--color-lg-acento-hover); }
+.text-indigo-900 { color: var(--color-lg-texto-1); }
+.bg-indigo-50, .file\:bg-indigo-50::file-selector-button { background-color: rgb(143 174 204 / 0.1); }
+.border-indigo-200, .ring-indigo-200 { border-color: rgb(143 174 204 / 0.3); --tw-ring-color: rgb(143 174 204 / 0.3); }
+.border-indigo-500, .border-l-indigo-500 { border-color: var(--color-lg-acento); }
+
+/* Éxito: verde salvia */
+.bg-emerald-50 { background-color: rgb(131 165 139 / 0.1); }
+.text-emerald-700 { color: var(--color-lg-exito); }
+.text-emerald-900 { color: var(--color-lg-texto-1); }
+.border-emerald-200, .ring-emerald-200 { border-color: rgb(131 165 139 / 0.35); --tw-ring-color: rgb(131 165 139 / 0.35); }
+.border-l-teal-500 { border-left-color: var(--color-lg-serie-el); }
+
+/* Error: rojo apagado */
+.bg-rose-50 { background-color: rgb(184 121 128 / 0.1); }
+.text-rose-700 { color: var(--color-lg-error-texto); }
+.text-rose-900 { color: var(--color-lg-texto-1); }
+.border-rose-200, .ring-rose-200 { border-color: rgb(184 121 128 / 0.35); --tw-ring-color: rgb(184 121 128 / 0.35); }
+.border-l-rose-500 { border-left-color: var(--color-lg-serie-var); }
+
+/* Advertencia: ámbar apagado */
+.bg-amber-50, .bg-amber-100, .hover\:bg-amber-100:hover { background-color: rgb(198 163 106 / 0.1); }
+.text-amber-800, .text-amber-900 { color: var(--color-lg-advertencia); }
+.border-amber-300, .border-amber-400, .ring-amber-300 { border-color: rgb(198 163 106 / 0.35); --tw-ring-color: rgb(198 163 106 / 0.35); }
+.border-l-amber-500 { border-left-color: var(--color-lg-serie-es); }
+.bg-amber-600 { background-color: var(--color-lg-boton-advertencia); color: var(--color-lg-sobre-acento); }
+.hover\:bg-amber-700:hover { background-color: var(--color-lg-boton-advertencia-hover); }
+
+/* COMPAT-FIN */

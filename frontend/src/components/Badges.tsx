@@ -1,41 +1,42 @@
 import type { EstadoSimulacion } from "../types/api";
 import { etiquetaEstado } from "../utils/formato";
 
+// Insignias sobre vidrio (ronda 3, A2; tintes semánticos Graphite & Petroleum Blue en A1-R2). Se conservan los textos.
+const BASE = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1";
+const TONO = {
+  info: "bg-[rgb(143_174_204/0.1)] text-lg-info ring-[rgb(143_174_204/0.3)]",
+  acento: "bg-[rgb(143_174_204/0.1)] text-lg-acento-texto ring-[rgb(143_174_204/0.35)]",
+  exito: "bg-[rgb(131_165_139/0.1)] text-lg-exito ring-[rgb(131_165_139/0.35)]",
+  error: "bg-[rgb(184_121_128/0.1)] text-lg-error-texto ring-[rgb(184_121_128/0.35)]",
+  advertencia: "bg-[rgb(198_163_106/0.1)] text-lg-advertencia ring-[rgb(198_163_106/0.35)]",
+} as const;
+
 export function OrigenBadge({ esSintetica }: { esSintetica: boolean }) {
   return esSintetica ? (
-    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-amber-300">
-      Datos sintéticos
-    </span>
+    <span className={`${BASE} uppercase tracking-wide ${TONO.advertencia}`}>Datos sintéticos</span>
   ) : (
-    <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
-      Cartera cargada
-    </span>
+    <span className={`${BASE} uppercase tracking-wide ${TONO.exito}`}>Cartera cargada</span>
   );
 }
 
-const COLORES: Record<EstadoSimulacion, string> = {
-  en_cola: "bg-slate-100 text-slate-700 ring-slate-300",
-  ejecutando: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-  completada: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  fallida: "bg-rose-50 text-rose-700 ring-rose-200",
+// Tono por estado. Se indexa por cadena para admitir estados futuros (p. ej. «cancelada», ciclo B)
+// sin romper la compilación: un estado sin tono propio usa el tono informativo.
+const TONO_ESTADO: Record<string, string> = {
+  en_cola: TONO.info,
+  ejecutando: TONO.acento,
+  completada: TONO.exito,
+  fallida: TONO.error,
+  cancelada: TONO.info,
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoSimulacion }) {
-  return (
-    <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ring-1 ${COLORES[estado]}`}>
-      {etiquetaEstado(estado)}
-    </span>
-  );
+  return <span className={`${BASE} ${TONO_ESTADO[estado] ?? TONO.info}`} data-estado={estado}>{etiquetaEstado(estado)}</span>;
 }
 
 export function DecisionBadge({ rechaza }: { rechaza: boolean }) {
   return rechaza ? (
-    <span className="inline-flex rounded-md bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
-      Rechazar H0
-    </span>
+    <span className={`${BASE} ${TONO.error}`}>Rechazar H0</span>
   ) : (
-    <span className="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-      No rechazar H0
-    </span>
+    <span className={`${BASE} ${TONO.exito}`}>No rechazar H0</span>
   );
 }

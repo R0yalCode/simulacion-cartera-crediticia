@@ -2,24 +2,25 @@ import type { ReactNode } from "react";
 
 type Tipo = "info" | "exito" | "advertencia" | "error";
 
+// Alertas sobre vidrio con fondo tintado (ronda 3, A2; tintes semánticos Graphite & Petroleum Blue en A1-R2). Se conservan textos y roles.
 const ESTILOS: Record<Tipo, string> = {
-  info: "border-indigo-200 bg-indigo-50 text-indigo-900",
-  exito: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  advertencia: "border-amber-300 bg-amber-50 text-amber-900",
-  error: "border-rose-200 bg-rose-50 text-rose-900",
+  info: "border-[rgb(143_174_204/0.3)] bg-[rgb(143_174_204/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-info",
+  exito: "border-[rgb(131_165_139/0.35)] bg-[rgb(131_165_139/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-exito",
+  advertencia: "border-[rgb(198_163_106/0.35)] bg-[rgb(198_163_106/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-advertencia",
+  error: "border-[rgb(184_121_128/0.35)] bg-[rgb(184_121_128/0.1)] text-lg-texto-1 [&_.alerta-titulo]:text-lg-error-texto",
 };
 
 export function Alerta({ tipo = "info", titulo, children }: { tipo?: Tipo; titulo?: string; children?: ReactNode }) {
   return (
-    <div role={tipo === "error" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 text-sm ${ESTILOS[tipo]}`}>
-      {titulo && <p className="font-semibold">{titulo}</p>}
+    <div role={tipo === "error" ? "alert" : "status"} data-tipo={tipo} className={`rounded-xl border px-4 py-3 text-sm ${ESTILOS[tipo]}`}>
+      {titulo && <p className="alerta-titulo font-semibold">{titulo}</p>}
       {children && <div className={titulo ? "mt-1" : ""}>{children}</div>}
     </div>
   );
 }
 
 export function Cargando({ texto = "Cargando…" }: { texto?: string }) {
-  return <p className="text-sm text-slate-500" aria-live="polite">{texto}</p>;
+  return <p className="text-sm text-lg-texto-2" aria-live="polite">{texto}</p>;
 }
 
 export function BannerSintetica() {
