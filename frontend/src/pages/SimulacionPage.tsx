@@ -1,40 +1,77 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../services/api";
-import type { AdvertenciaCalidad, Cartera, Simulacion } from "../types/api";
+import type { AdvertenciaCalidad, Cartera, EscenarioBase, EscenarioPersonalizado, Limites, Simulacion } from "../types/api";
 import { Alerta, BannerSintetica } from "../components/Alerta";
 import { Panel } from "../components/Tarjeta";
 import { EstadoBadge, OrigenBadge } from "../components/Badges";
+import { CampoNumerico, CLASE_CONTROL } from "../components/simulacion/CampoNumerico";
+import { NivelRiesgoBadge, SelectorEscenarios } from "../components/simulacion/SelectorEscenarios";
+import { PanelPersonalizado } from "../components/simulacion/PanelPersonalizado";
 import { CONFIANZA_OPCIONES, fmtNumero, fmtPorcentaje } from "../utils/formato";
 import { SEVERIDAD_ARRANQUE } from "../utils/defaults";
+import {
+  LIMITES_POR_DEFECTO, aConfiguracion, aNumero, campoDesdeBackend, desdeConfiguracion, mismosValores,
+  validarFormulario, type ErroresFormulario, type ValoresFormulario,
+} from "../utils/validacion";
 
-interface Severidad { xi: string; lam: string; gamma: string; delta: string }
+const VALORES_INICIALES: Omit<ValoresFormulario, "carteraId"> = {
+  escenarios: "100000", confianza: "0.99", semilla: "123456789", ...SEVERIDAD_ARRANQUE,
+};
+
+/** Escenario cuyo valores están cargados en el formulario (copia: editar el formulario no lo altera). */
+type Activo =
+  | { tipo: "base"; escenario: EscenarioBase; valores: ValoresFormulario }
+  | { tipo: "personalizado"; nombre: string; descripcion: string; id: string | null; valores: ValoresFormulario };
+
+const ETIQUETAS_SEVERIDAD = { xi: "ξ (localización)", lam: "λ > 0 (escala)", gamma: "γ (forma)", delta: "δ > 0 (forma)" } as const;
+
+function mensajeError(e: unknown): string {
+  return e instanceof Error ? e.message : "Error desconocido";
+}
 
 export function SimulacionPage() {
   const [params] = useSearchParams();
   const navegar = useNavigate();
   const [carteras, setCarteras] = useState<Cartera[]>([]);
-  const [carteraId, setCarteraId] = useState(params.get("cartera") ?? "");
-  const [escenarios, setEscenarios] = useState(100_000);
-  const [confianza, setConfianza] = useState(0.99);
-  const [semilla, setSemilla] = useState(123456789);
-  const [sev, setSev] = useState<Severidad>({ ...SEVERIDAD_ARRANQUE });
+  const [valores, setValores] = useState<ValoresFormulario>({ carteraId: params.get("cartera") ?? "", ...VALORES_INICIALES });
+  const [limites, setLimites] = useState<Limites>(LIMITES_POR_DEFECTO);
   const [enviando, setEnviando] = useState(false);
   const [sim, setSim] = useState<Simulacion | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [erroresServidor, setErroresServidor] = useState<ErroresFormulario>({});
   const [duplicadaId, setDuplicadaId] = useState<string | null>(null);
   const [advertencia, setAdvertencia] = useState<AdvertenciaCalidad | null>(null);
   const [aceptarAdvertencia, setAceptarAdvertencia] = useState(false);
 
-  useEffect(() => {
-    api.listarCarteras().then((c) => {
-      setCarteras(c);
-      if (!carteraId && c.length > 0) setCarteraId(c[0].id);
-    }).catch((e: Error) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Escenarios
+  const [escenarios, setEscenarios] = useState<EscenarioBase[]>([]);
+  const [personalizados, setPersonalizados] = useState<EscenarioPersonalizado[]>([]);
+  const [activo, setActivo] = useState<Activo | null>(null);
+  const [preparando, setPreparando] = useState<string | null>(null);
+  const [errorEscenario, setErrorEscenario] = useState<string | null>(null);
+  const [avisoEscenario, setAvisoEscenario] = useState<string | null>(null);
+  const [panelPersonalizado, setPanelPersonalizado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const peticionEscenario = useRef(0);
 
-  const cartera = useMemo(() => carteras.find((c) => c.id === carteraId), [carteras, carteraId]);
+  const recargarCarteras = useCallback(() => api.listarCarteras().then((c) => { setCarteras(c); return c; }), []);
+
+  useEffect(() => {
+    recargarCarteras().then((c) => {
+      setValores((v) => (v.carteraId || c.length === 0 ? v : { ...v, carteraId: c[0].id }));
+    }).catch((e: Error) => setError(e.message));
+    // Escenarios y límites: si fallan, el formulario sigue funcionando con la validación local.
+    Promise.resolve().then(() => api.listarEscenarios()).then(setEscenarios)
+      .catch((e: Error) => setErrorEscenario(`No se pudieron cargar los escenarios: ${e.message}`));
+    Promise.resolve().then(() => api.listarPersonalizados()).then(setPersonalizados).catch(() => undefined);
+    Promise.resolve().then(() => api.limites()).then((l) => { if (l?.variables) setLimites(l); }).catch(() => undefined);
+  }, [recargarCarteras]);
+
+  const cartera = useMemo(() => carteras.find((c) => c.id === valores.carteraId), [carteras, valores.carteraId]);
+  const errores = useMemo(() => ({ ...validarFormulario(valores, limites), ...erroresServidor }), [valores, limites, erroresServidor]);
+  const hayErrores = Object.keys(errores).length > 0;
+  const modificado = activo !== null && !mismosValores(activo.valores, valores);
 
   // Seguimiento del trabajo: consulta de estado hasta que termina.
   useEffect(() => {
@@ -49,18 +86,122 @@ export function SimulacionPage() {
     return () => window.clearInterval(temporizador);
   }, [sim, navegar]);
 
-  const severidadNumerica = () => ({
-    xi: Number(sev.xi), lam: Number(sev.lam), gamma: Number(sev.gamma), delta: Number(sev.delta),
-  });
+  const cambiar = (campo: keyof ValoresFormulario, texto: string) => {
+    setValores((v) => ({ ...v, [campo]: texto }));
+    setErroresServidor((e) => { const { [campo]: _, ...resto } = e; return resto; });
+  };
+
+  const cargarValores = (nuevos: ValoresFormulario) => {
+    setValores(nuevos);
+    setErroresServidor({});
+    setError(null); setDuplicadaId(null); setAdvertencia(null); setAceptarAdvertencia(false);
+  };
+
+  // Escenario base: el backend crea (o reutiliza) la cartera y devuelve la configuración completa.
+  const seleccionarEscenario = async (e: EscenarioBase) => {
+    const id = ++peticionEscenario.current;
+    setPreparando(e.id); setErrorEscenario(null); setAvisoEscenario(null);
+    try {
+      const p = await api.prepararEscenario(e.id);
+      if (id !== peticionEscenario.current) return;
+      await recargarCarteras();
+      if (id !== peticionEscenario.current) return;
+      const nuevos = desdeConfiguracion(p.configuracion);
+      cargarValores(nuevos);
+      setActivo({ tipo: "base", escenario: p.escenario, valores: nuevos });
+      setAvisoEscenario(`Escenario «${p.escenario.nombre}» cargado. Revise los valores y pulse «Ejecutar simulación».`);
+    } catch (err) {
+      if (id !== peticionEscenario.current) return;
+      // Configuración incompleta: sin cartera no se puede ejecutar.
+      setValores((v) => ({ ...v, carteraId: "" }));
+      setActivo(null);
+      setErrorEscenario(`No se pudo cargar el escenario «${e.nombre}»: ${mensajeError(err)}`);
+    } finally {
+      if (id === peticionEscenario.current) setPreparando(null);
+    }
+  };
+
+  const restablecerActivo = () => { if (activo) cargarValores({ ...activo.valores }); };
+
+  // Escenarios personalizados
+  const aplicarPersonalizado = (nombre: string, descripcion: string) => {
+    setActivo({ tipo: "personalizado", nombre, descripcion, id: null, valores: { ...valores } });
+    setAvisoEscenario(`Configuración personalizada «${nombre}» aplicada.`);
+  };
+
+  const guardarPersonalizado = async (nombre: string, descripcion: string) => {
+    setGuardando(true); setErrorEscenario(null);
+    try {
+      const guardado = await api.guardarPersonalizado(nombre, descripcion, aConfiguracion(valores));
+      setPersonalizados((l) => [guardado, ...l]);
+      setActivo({ tipo: "personalizado", nombre, descripcion, id: guardado.id, valores: { ...valores } });
+      setAvisoEscenario(`Escenario «${nombre}» guardado.`);
+      return true;
+    } catch (err) {
+      aplicarErroresServidor(err);
+      setErrorEscenario(`No se pudo guardar el escenario: ${mensajeError(err)}`);
+      return false;
+    } finally { setGuardando(false); }
+  };
+
+  const restablecerPersonalizado = () => {
+    cargarValores({ carteraId: valores.carteraId, ...VALORES_INICIALES });
+    setActivo(null);
+    setAvisoEscenario("Valores restablecidos a la configuración inicial.");
+  };
+
+  const crearSintetica = async (n: number, semilla: number) => {
+    setErrorEscenario(null);
+    try {
+      const nueva = await api.crearSintetica(n, semilla);
+      await recargarCarteras();
+      cambiar("carteraId", nueva.id);
+      setAvisoEscenario(`Cartera «${nueva.nombre}» creada y seleccionada.`);
+    } catch (err) {
+      setErrorEscenario(`No se pudo crear la cartera sintética: ${mensajeError(err)}`);
+    }
+  };
+
+  const cargarPersonalizado = (p: EscenarioPersonalizado) => {
+    setErrorEscenario(null);
+    if (!carteras.some((c) => c.id === p.configuracion.cartera_id)) {
+      setErrorEscenario(`La cartera del escenario «${p.nombre}» ya no existe.`);
+      return;
+    }
+    const nuevos = desdeConfiguracion(p.configuracion);
+    cargarValores(nuevos);
+    setActivo({ tipo: "personalizado", nombre: p.nombre, descripcion: p.descripcion, id: p.id, valores: nuevos });
+    setAvisoEscenario(`Escenario «${p.nombre}» cargado.`);
+  };
+
+  const eliminarPersonalizado = async (p: EscenarioPersonalizado) => {
+    setErrorEscenario(null);
+    try {
+      await api.eliminarPersonalizado(p.id);
+      setPersonalizados((l) => l.filter((x) => x.id !== p.id));
+      if (activo?.tipo === "personalizado" && activo.id === p.id) setActivo({ ...activo, id: null });
+    } catch (err) {
+      setErrorEscenario(`No se pudo eliminar el escenario: ${mensajeError(err)}`);
+    }
+  };
+
+  // Errores por campo devueltos por el backend (422): se muestran bajo el campo correspondiente.
+  function aplicarErroresServidor(e: unknown) {
+    if (!(e instanceof ApiError) || !e.payload.errores) return;
+    const porCampo: ErroresFormulario = {};
+    for (const x of e.payload.errores) {
+      const campo = campoDesdeBackend(x.campo);
+      // Mayúscula inicial solo en letras latinas («δ = …» no debe pasar a «Δ = …»).
+      if (campo) porCampo[campo] = /^[a-z]/.test(x.mensaje) ? x.mensaje.charAt(0).toUpperCase() + x.mensaje.slice(1) : x.mensaje;
+    }
+    setErroresServidor(porCampo);
+  }
 
   const lanzar = async (aceptar: boolean) => {
+    if (hayErrores) return;
     setEnviando(true); setError(null); setDuplicadaId(null);
     try {
-      const nueva = await api.iniciarSimulacion({
-        cartera_id: carteraId, escenarios, confianza, semilla,
-        severidad: severidadNumerica(),
-        aceptar_advertencia_calidad: aceptar,
-      });
+      const nueva = await api.iniciarSimulacion({ ...aConfiguracion(valores), aceptar_advertencia_calidad: aceptar });
       setAdvertencia(null); setAceptarAdvertencia(false);
       setSim(nueva);
     } catch (e) {
@@ -69,21 +210,23 @@ export function SimulacionPage() {
       } else if (e instanceof ApiError && e.status === 409 && e.payload.codigo === "simulacion_duplicada") {
         setDuplicadaId((e.payload.detalles as { simulacion_id: string }).simulacion_id);
       } else if (e instanceof ApiError && e.payload.errores) {
+        aplicarErroresServidor(e);
         setError(e.payload.mensaje);
       } else {
-        setError(e instanceof Error ? e.message : "Error desconocido");
+        setError(mensajeError(e));
       }
     } finally { setEnviando(false); }
   };
 
   const enCurso = sim !== null && (sim.estado === "en_cola" || sim.estado === "ejecutando");
-  const bloqueado = enviando || enCurso || !carteraId || advertencia !== null;
+  const bloqueado = enviando || enCurso || !valores.carteraId || advertencia !== null || preparando !== null || hayErrores;
+  const escenarios_ = aNumero(valores.escenarios);
 
   return (
     <>
       <header>
         <h1 className="text-2xl font-semibold text-slate-900">Simulación Monte Carlo</h1>
-        <p className="mt-1 text-sm text-slate-500">Configure la simulación, revise el resumen y ejecútela en el backend.</p>
+        <p className="mt-1 text-sm text-slate-500">Elija un escenario o configure la simulación, revise el resumen y ejecútela en el backend.</p>
       </header>
 
       {error && <Alerta tipo="error" titulo="No se pudo completar la operación">{error}</Alerta>}
@@ -93,44 +236,70 @@ export function SimulacionPage() {
         </Alerta>
       )}
 
+      <Panel titulo="Escenarios de simulación"
+        descripcion="Al seleccionar un escenario se carga su cartera real en el backend y todos sus parámetros. La simulación no se ejecuta hasta que pulse «Ejecutar simulación».">
+        {errorEscenario && <div className="mb-4"><Alerta tipo="error" titulo="Escenario no disponible">{errorEscenario}</Alerta></div>}
+        {avisoEscenario && !errorEscenario && <p className="mb-4 text-sm text-lg-exito" role="status">{avisoEscenario}</p>}
+        <SelectorEscenarios
+          escenarios={escenarios} personalizados={personalizados}
+          seleccionadoId={activo?.tipo === "base" ? activo.escenario.id : null}
+          personalizadoId={activo?.tipo === "personalizado" ? activo.id : null}
+          preparando={preparando} deshabilitado={enCurso || enviando}
+          onSeleccionar={seleccionarEscenario} onCargarPersonalizado={cargarPersonalizado} onEliminarPersonalizado={eliminarPersonalizado}
+        />
+        {!panelPersonalizado ? (
+          <button type="button" onClick={() => setPanelPersonalizado(true)}
+            className="mt-5 rounded-lg border border-dashed border-lg-borde-control px-4 py-2 text-sm font-medium text-lg-acento-texto hover:bg-slate-50">
+            + Crear escenario personalizado
+          </button>
+        ) : (
+          <PanelPersonalizado limites={limites} formularioValido={!hayErrores} ocupado={guardando || enCurso || preparando !== null}
+            onAplicar={aplicarPersonalizado} onGuardar={guardarPersonalizado} onRestablecer={restablecerPersonalizado}
+            onCrearSintetica={crearSintetica} onCerrar={() => setPanelPersonalizado(false)} />
+        )}
+      </Panel>
+
       <div className="grid gap-6 xl:grid-cols-3">
         <Panel titulo="Configuración" className="xl:col-span-2" descripcion="Parámetros del modelo y del motor. Los valores de severidad son de arranque y no están calibrados.">
+          <IndicadorEscenario activo={activo} modificado={modificado} onRestablecer={restablecerActivo} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-medium text-slate-700 sm:col-span-2">Cartera
-              <select value={carteraId} onChange={(e) => setCarteraId(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+            <div className="sm:col-span-2">
+              <label htmlFor="sim-cartera" className="text-sm font-medium text-slate-700">Cartera</label>
+              <select id="sim-cartera" value={valores.carteraId} onChange={(e) => cambiar("carteraId", e.target.value)}
+                aria-invalid={errores.carteraId ? true : undefined}
+                className={`${CLASE_CONTROL} ${errores.carteraId ? "border-lg-error" : "border-slate-300"}`}>
                 {carteras.length === 0 && <option value="">Sin carteras: cree una en «Cartera»</option>}
+                {carteras.length > 0 && !valores.carteraId && <option value="">Seleccione una cartera</option>}
                 {carteras.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({fmtNumero(c.numero_creditos)} créditos)</option>)}
               </select>
-            </label>
-            <label className="text-sm font-medium text-slate-700">Número de escenarios
-              <input type="number" min={1000} max={1_000_000} step={1000} value={escenarios} onChange={(e) => setEscenarios(Number(e.target.value))}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-              <span className="mt-1 block text-xs font-normal text-slate-500">Entre 1 000 y 1 000 000. Inicial: 100 000.</span>
-            </label>
-            <label className="text-sm font-medium text-slate-700">Nivel de confianza
-              <select value={confianza} onChange={(e) => setConfianza(Number(e.target.value))}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-                {CONFIANZA_OPCIONES.map((c) => <option key={c} value={c}>{fmtPorcentaje(c, 1)}</option>)}
+              {errores.carteraId && carteras.length > 0 && <p className="mt-1 text-xs font-medium text-lg-error-texto">{errores.carteraId}</p>}
+            </div>
+            <CampoNumerico etiqueta="Número de escenarios" entero valor={valores.escenarios} onChange={(t) => cambiar("escenarios", t)}
+              error={errores.escenarios} ayuda="Entero entre 1 000 y 1 000 000, sin separadores. Inicial: 100000." />
+            <div>
+              <label htmlFor="sim-confianza" className="text-sm font-medium text-slate-700">Nivel de confianza</label>
+              <select id="sim-confianza" value={valores.confianza} onChange={(e) => cambiar("confianza", e.target.value)}
+                aria-invalid={errores.confianza ? true : undefined}
+                className={`${CLASE_CONTROL} ${errores.confianza ? "border-lg-error" : "border-slate-300"}`}>
+                {!CONFIANZA_OPCIONES.includes(aNumero(valores.confianza)) && <option value={valores.confianza}>{valores.confianza} (no admitido)</option>}
+                {CONFIANZA_OPCIONES.map((c) => <option key={c} value={String(c)}>{fmtPorcentaje(c, 1)}</option>)}
               </select>
-            </label>
-            <label className="text-sm font-medium text-slate-700">Semilla
-              <input type="number" min={0} value={semilla} onChange={(e) => setSemilla(Number(e.target.value))}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-              <span className="mt-1 block text-xs font-normal text-slate-500">La misma semilla y configuración reproducen los mismos resultados.</span>
-            </label>
+              {errores.confianza && <p className="mt-1 text-xs font-medium text-lg-error-texto">{errores.confianza}</p>}
+            </div>
+            <CampoNumerico etiqueta="Semilla" entero valor={valores.semilla} onChange={(t) => cambiar("semilla", t)}
+              error={errores.semilla} ayuda="Entero entre 0 y 4 294 967 295. La misma semilla y configuración reproducen los mismos resultados." />
           </div>
 
           <fieldset className="mt-6 rounded-lg border border-slate-200 p-4">
             <legend className="px-1 text-sm font-semibold text-slate-700">Severidad Johnson SU (no calibrada)</legend>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {(["xi", "lam", "gamma", "delta"] as const).map((k) => (
-                <label key={k} className="text-sm font-medium text-slate-700">{({ xi: "ξ (localización)", lam: "λ > 0 (escala)", gamma: "γ (forma)", delta: "δ > 0 (forma)" })[k]}
-                  <input type="number" step="any" value={sev[k]} onChange={(e) => setSev({ ...sev, [k]: e.target.value })}
-                    className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-                </label>
+                <CampoNumerico key={k} etiqueta={ETIQUETAS_SEVERIDAD[k]} valor={valores[k]} onChange={(t) => cambiar(k, t)} error={errores[k]} />
               ))}
             </div>
+            <p className="mt-3 text-xs text-lg-texto-2">
+              Rangos: ξ {limites.variables.xi?.rango}, λ {limites.variables.lam?.rango}, γ {limites.variables.gamma?.rango}, δ {limites.variables.delta?.rango}; máximo {limites.variables.xi?.decimales} decimales.
+            </p>
           </fieldset>
 
           {advertencia && (
@@ -152,12 +321,16 @@ export function SimulacionPage() {
             </div>
           )}
 
-          <div className="mt-6 flex items-center gap-4">
+          <div className="mt-6 flex flex-wrap items-center gap-4">
             <button type="button" onClick={() => lanzar(false)} disabled={bloqueado}
               className="rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300">
               {enviando ? "Enviando…" : "Ejecutar simulación"}
             </button>
             {enCurso && <span className="text-sm text-slate-500">Hay una simulación en curso; espere a que termine.</span>}
+            {!enCurso && preparando && <span className="text-sm text-slate-500">Cargando la cartera del escenario…</span>}
+            {!enCurso && !preparando && hayErrores && valores.carteraId && (
+              <span className="text-sm text-lg-error-texto">Corrija los campos marcados para poder ejecutar.</span>
+            )}
           </div>
         </Panel>
 
@@ -167,16 +340,20 @@ export function SimulacionPage() {
               <>
                 <div className="mb-3"><OrigenBadge esSintetica={cartera.es_sintetica} /></div>
                 <dl className="space-y-2 text-sm">
+                  {activo && <div className="flex justify-between gap-2"><dt className="text-slate-500">Escenario</dt><dd className="text-right font-medium">{activo.tipo === "base" ? activo.escenario.nombre : activo.nombre}{modificado ? " (modificado)" : ""}</dd></div>}
                   <div className="flex justify-between"><dt className="text-slate-500">Créditos</dt><dd className="font-medium tabular-nums">{fmtNumero(cartera.numero_creditos)}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">EAD total</dt><dd className="font-medium tabular-nums">{fmtNumero(cartera.ead_total)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-500">Escenarios</dt><dd className="font-medium tabular-nums">{fmtNumero(escenarios)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-500">Confianza</dt><dd className="font-medium">{fmtPorcentaje(confianza, 1)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-500">Semilla</dt><dd className="font-medium tabular-nums">{semilla}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">PD ponderada</dt><dd className="font-medium tabular-nums">{fmtPorcentaje(cartera.pd_media_ponderada_ead)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">ρ medio</dt><dd className="font-medium tabular-nums">{cartera.rho_media.toFixed(3).replace(".", ",")}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">Escenarios</dt><dd className="font-medium tabular-nums">{errores.escenarios ? "—" : fmtNumero(escenarios_)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">Confianza</dt><dd className="font-medium">{errores.confianza ? "—" : fmtPorcentaje(aNumero(valores.confianza), 1)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">Semilla</dt><dd className="font-medium tabular-nums">{errores.semilla ? "—" : valores.semilla}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">ξ, λ, γ, δ</dt><dd className="font-medium tabular-nums">{(["xi", "lam", "gamma", "delta"] as const).map((k) => (errores[k] ? "—" : valores[k])).join(" · ")}</dd></div>
                 </dl>
                 {cartera.es_sintetica && <div className="mt-4"><BannerSintetica /></div>}
               </>
             ) : (
-              <p className="text-sm text-slate-500">Seleccione una cartera para ver el resumen.</p>
+              <p className="text-sm text-slate-500">Seleccione una cartera o un escenario para ver el resumen.</p>
             )}
           </Panel>
 
@@ -197,5 +374,28 @@ export function SimulacionPage() {
         </div>
       </div>
     </>
+  );
+}
+
+function IndicadorEscenario({ activo, modificado, onRestablecer }: { activo: Activo | null; modificado: boolean; onRestablecer: () => void }) {
+  if (!activo) {
+    return <p className="mb-4 text-xs text-lg-texto-2" data-indicador-escenario="ninguno">Configuración manual: no hay ningún escenario seleccionado.</p>;
+  }
+  const base = activo.tipo === "base";
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-lg-borde px-3 py-2 text-sm" data-indicador-escenario={base ? "base" : "personalizado"} role="status">
+      <span className="text-lg-texto-2">Escenario activo:</span>
+      <span className="font-semibold text-lg-texto-1">{base ? activo.escenario.nombre : activo.nombre}</span>
+      {base ? <NivelRiesgoBadge nivel={activo.escenario.nivel_riesgo} />
+        : <span className="inline-flex items-center rounded-full bg-lg-acento/10 px-2.5 py-0.5 text-xs font-semibold text-lg-acento-texto ring-1 ring-lg-acento/35">Configuración personalizada</span>}
+      {modificado && (
+        <>
+          <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold text-lg-advertencia ring-1 ring-[rgb(198_163_106/0.35)]">Modificado</span>
+          <button type="button" onClick={onRestablecer} className="text-xs font-medium text-lg-acento-texto underline">
+            {base ? "Restablecer valores del escenario" : "Restablecer valores aplicados"}
+          </button>
+        </>
+      )}
+    </div>
   );
 }

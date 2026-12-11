@@ -1,6 +1,6 @@
 // Ayudas contextuales de los parámetros de la simulación (ronda 3, B15). Las usa el formulario (B9)
 // junto a cada campo, con descripción accesible. Rangos verificados contra el backend:
-// config.py (escenarios, semilla), services/cartera_csv.py (EAD, PD, ρ) y api/schemas.py (λ, δ).
+// config.py (escenarios, semilla, límites de Johnson SU) y validation/entradas.py (EAD, PD, ρ).
 
 export interface Ayuda {
   /** Título corto del parámetro. */
@@ -33,30 +33,30 @@ export const AYUDAS: Record<CampoAyuda, Ayuda> = {
   },
   pd: {
     titulo: "Probabilidad de incumplimiento (PD)",
-    texto: "Probabilidad de que el crédito incumpla en el horizonte considerado. Debe estar estrictamente entre 0 y 1. En el modelo, el crédito incumple cuando su variable latente queda por debajo de Φ⁻¹(PD).",
+    texto: "Probabilidad de que el crédito incumpla en el horizonte considerado. Debe estar estrictamente entre 0 y 1, con un máximo de 8 decimales. En el modelo, el crédito incumple cuando su variable latente queda por debajo de Φ⁻¹(PD).",
   },
   rho: {
     titulo: "Correlación con el factor sistemático (ρ)",
-    texto: "Peso del factor común (la «economía») en la variable latente del crédito, en el intervalo [0, 1). Con ρ más alto los incumplimientos se agrupan en los mismos escenarios y la cola de pérdidas se engorda, aunque la pérdida esperada no cambie.",
+    texto: "Peso del factor común (la «economía») en la variable latente del crédito, en el intervalo [0, 1), con un máximo de 6 decimales. Con ρ más alto los incumplimientos se agrupan en los mismos escenarios y la cola de pérdidas se engorda, aunque la pérdida esperada no cambie.",
   },
   ead: {
     titulo: "Exposición en el incumplimiento (EAD)",
-    texto: "Importe expuesto si el crédito incumple, en unidades monetarias. Debe ser positiva y se trata como determinista: la pérdida del crédito es EAD × LGD cuando incumple.",
+    texto: "Importe expuesto si el crédito incumple, en unidades monetarias. Debe ser positiva, como máximo 10 000 000 000 y con 2 decimales; se trata como determinista: la pérdida del crédito es EAD × LGD cuando incumple.",
   },
   xi: {
     titulo: "ξ · localización (Johnson SU)",
-    texto: `Desplaza la variable Y de la severidad antes de la transformación logística; valores mayores aumentan la LGD media. ${NO_CALIBRADO}`,
+    texto: `Desplaza la variable Y de la severidad antes de la transformación logística; valores mayores aumentan la LGD media. Rango operativo [−20, 20]. ${NO_CALIBRADO}`,
   },
   lam: {
     titulo: "λ · escala (Johnson SU)",
-    texto: `Escala de la variable Y; debe ser mayor que 0. Valores mayores dispersan más la LGD entre 0 y 1. ${NO_CALIBRADO}`,
+    texto: `Escala de la variable Y; debe ser mayor que 0. Valores mayores dispersan más la LGD entre 0 y 1. Rango operativo (0, 100]. ${NO_CALIBRADO}`,
   },
   gamma: {
     titulo: "γ · forma (Johnson SU)",
-    texto: `Controla la asimetría de la severidad. ${NO_CALIBRADO}`,
+    texto: `Controla la asimetría de la severidad. Rango operativo [−10, 10]. ${NO_CALIBRADO}`,
   },
   delta: {
     titulo: "δ · forma (Johnson SU)",
-    texto: `Controla el peso de las colas de la severidad; debe ser mayor que 0. Valores menores dan colas más pesadas. ${NO_CALIBRADO}`,
+    texto: `Controla el peso de las colas de la severidad; debe ser mayor que 0. Valores menores dan colas más pesadas. Rango operativo [0,05, 100]: con valores menores sinh desbordaría. ${NO_CALIBRADO}`,
   },
 };

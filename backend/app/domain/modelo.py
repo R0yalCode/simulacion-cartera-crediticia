@@ -15,6 +15,7 @@ from scipy.stats import norm
 
 from app.errores import ErrorDominio
 from app.generators.transformaciones import johnson_su, logistica
+from app.validation.entradas import validar_valor
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,10 @@ class ParametrosSeveridad:
             raise ErrorDominio("El parámetro Johnson SU 'lambda' debe ser mayor que cero.")
         if self.delta <= 0:
             raise ErrorDominio("El parámetro Johnson SU 'delta' debe ser mayor que cero.")
+        # Límites operativos (config.SEVERIDAD_LIMITES): garantizan que sinh((Z−γ)/δ) no desborda
+        # para ningún Z que pueda producir el LCG. Los decimales son política de entrada (API/CSV).
+        for nombre in ("xi", "lam", "gamma", "delta"):
+            validar_valor(nombre, float(getattr(self, nombre)), comprobar_decimales=False)
 
 
 def umbral_incumplimiento(pd: np.ndarray) -> np.ndarray:

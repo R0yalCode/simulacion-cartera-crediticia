@@ -3,14 +3,17 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.rutas import router
-from app.config import DIR_DATOS
+from app.config import DIR_DATOS, MAX_BYTES_PETICION
 from app.errores import ConflictoError, ErrorDominio, NoEncontrado, ValidacionCSV
 from app.repositories.almacen import Almacen
+from app.validation.entradas import REGLAS, NumeroInvalido
 
 # Mensajes en español para los tipos de error de validación más frecuentes de Pydantic v2.
 _MENSAJES_VALIDACION = {
@@ -32,7 +35,69 @@ _MENSAJES_VALIDACION = {
     "json_invalid": "el cuerpo de la petición no es JSON válido",
     "model_attributes_type": "debe ser un objeto",
     "dict_type": "debe ser un objeto",
+    "finite_number": "debe ser un número finito (NaN e Infinity no se admiten)",
+    "extra_forbidden": "no es un campo admitido",
 }
+
+
+def _respuesta_413() -> JSONResponse:
+    return JSONResponse(status_code=413, content={
+        "codigo": "cuerpo_demasiado_grande",
+        "mensaje": f"La petición supera el tamaño máximo de {MAX_BYTES_PETICION} bytes.",
+    })
+
+
+class LimiteCuerpo:
+    """Middleware ASGI: rechaza con 413 los cuerpos mayores que `maximo` bytes.
+
+    Comprueba Content-Length antes de leer nada y, si falta (transferencia por bloques), cuenta los
+    bytes recibidos y corta al superar el límite, para que un cuerpo enorme no llegue a memoria.
+    """
+
+    class _Excedido(StarletteHTTPException):
+        # HTTPException: FastAPI la deja pasar al leer el cuerpo (cualquier otra excepción la convierte
+        # en un 400 «error parsing the body») y la atiende el manejador _http de crear_app.
+        def __init__(self):
+            super().__init__(status_code=413)
+
+    def __init__(self, app, maximo: int):
+        self.app = app
+        self.maximo = maximo
+
+    async def _rechazar(self, send) -> None:
+        await _respuesta_413()({"type": "http"}, None, send)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        longitud = dict(scope.get("headers") or []).get(b"content-length")
+        if longitud is not None and (not longitud.isdigit() or int(longitud) > self.maximo):
+            return await self._rechazar(send)
+        recibidos = 0
+        iniciada = False
+
+        async def recibir():
+            nonlocal recibidos
+            mensaje = await receive()
+            if mensaje["type"] == "http.request":
+                recibidos += len(mensaje.get("body", b""))
+                if recibidos > self.maximo:
+                    raise LimiteCuerpo._Excedido()
+            return mensaje
+
+        async def enviar(mensaje):
+            nonlocal iniciada
+            iniciada = iniciada or mensaje["type"] == "http.response.start"
+            await send(mensaje)
+
+        try:
+            await self.app(scope, recibir, enviar)
+        except LimiteCuerpo._Excedido:
+            if not iniciada:
+                await self._rechazar(send)
+
+
+_TIPOS_RANGO = ("greater_than", "greater_than_equal", "less_than", "less_than_equal")
 
 
 def _errores_validacion(exc: RequestValidationError) -> list[dict]:
@@ -41,11 +106,21 @@ def _errores_validacion(exc: RequestValidationError) -> list[dict]:
     for e in exc.errors():
         loc = [str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path")]
         campo = ".".join(loc) if loc and e.get("type") != "json_invalid" else "cuerpo"
+        if e.get("type") == "value_error" and (e.get("ctx") or {}).get("error") is not None:
+            errores.append({"campo": campo, "mensaje": str(e["ctx"]["error"])})
+            continue
+        if "input" in e and e["input"] is None and str(e.get("type", "")).endswith("_type"):
+            # null en un campo numérico u obligatorio: equivale a dejarlo vacío.
+            errores.append({"campo": campo, "mensaje": "es obligatorio (no puede estar vacío ni ser null)"})
+            continue
         plantilla = _MENSAJES_VALIDACION.get(e.get("type", ""))
         try:
             mensaje = plantilla.format(**(e.get("ctx") or {})) if plantilla else str(e.get("msg", "valor no válido"))
         except (KeyError, IndexError):
             mensaje = str(e.get("msg", "valor no válido"))
+        regla = REGLAS.get(loc[-1]) if loc else None
+        if regla is not None and e.get("type") in _TIPOS_RANGO:
+            mensaje += f" (rango permitido: {regla.rango()})"
         errores.append({"campo": campo, "mensaje": mensaje})
     return errores
 
@@ -58,6 +133,7 @@ def crear_app(directorio_datos: Path | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(LimiteCuerpo, maximo=MAX_BYTES_PETICION)
     almacen = Almacen(directorio_datos or DIR_DATOS)
     almacen.marcar_huerfanas_como_fallidas()
     app.state.almacen = almacen
@@ -71,6 +147,28 @@ def crear_app(directorio_datos: Path | None = None) -> FastAPI:
             "codigo": "dato_invalido",
             "mensaje": f"Los datos enviados no son válidos ({detalle}).",
             "errores": errores,
+        })
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(request: Request, exc: StarletteHTTPException):
+        # FastAPI responde 400 «There was an error parsing the body» cuando json.loads falla con algo que
+        # no es un JSONDecodeError, p. ej. un entero de miles de cifras (límite de conversión de Python).
+        if exc.status_code == 413:
+            return _respuesta_413()
+        if exc.status_code == 400 and exc.detail == "There was an error parsing the body":
+            return JSONResponse(status_code=422, content={
+                "codigo": "dato_invalido",
+                "mensaje": "Los datos enviados no son válidos (cuerpo: contiene un número no representable).",
+                "errores": [{"campo": "cuerpo", "mensaje": "contiene un número no representable"}],
+            })
+        return await http_exception_handler(request, exc)
+
+    @app.exception_handler(NumeroInvalido)
+    async def _numero(_: Request, exc: NumeroInvalido):
+        return JSONResponse(status_code=422, content={
+            "codigo": "dato_invalido",
+            "mensaje": f"Los datos enviados no son válidos ({exc.campo}: {exc.mensaje}).",
+            "errores": [{"campo": exc.campo, "mensaje": exc.mensaje}],
         })
 
     @app.exception_handler(ValidacionCSV)

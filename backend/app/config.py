@@ -49,3 +49,40 @@ ORIGENES_VALIDOS = ("real", "sintetica")
 SEVERIDAD_DEFECTO = {"xi": 0.0, "lam": 1.0, "gamma": 0.0, "delta": 1.0}
 
 DIR_DATOS = Path(os.environ.get("CARTERA_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
+
+# Política numérica de entradas (justificación en docs/metodologia/limites.md) --------------------
+# Representación: un float64 conserva con seguridad 15 cifras significativas decimales; un literal con
+# más cifras se redondearía en silencio al convertirlo (p. ej. 0.999999999999999999 → 1.0), así que se
+# rechaza. La longitud máxima del literal acota el coste de analizarlo.
+DIGITOS_SIGNIFICATIVOS_MAX = 15
+LONGITUD_LITERAL_MAX = 32
+CONFIANZAS_PERMITIDAS = (0.95, 0.99, 0.995)
+CREDITOS_SINTETICOS_MIN = 10
+CREDITOS_SINTETICOS_MAX = 1_000
+# EAD: con ≤ 5 000 créditos de ≤ 1e10 y 2 decimales, la suma en céntimos (≤ 5e15) es < 2^53 ≈ 9,007e15,
+# es decir, la EAD total sigue siendo exacta al céntimo en float64.
+EAD_MAXIMA = 1e10
+DECIMALES = {"ead": 2, "pd": 8, "rho": 6, "severidad": 6}
+# Johnson SU: Y = ξ + λ·sinh((Z−γ)/δ). El LCG da U ∈ [0,5/2^32, 1−0,5/2^32], luego |Z| ≤ 6,338.
+# Con |γ| ≤ 10 y δ ≥ 0,05 el argumento de sinh es ≤ (6,338+10)/0,05 ≈ 327 < 710,48 (desbordamiento
+# de sinh en float64), así que Y es siempre finito. |ξ| ≤ 20 mantiene la LGD central en
+# [2·10⁻⁹, 1−2·10⁻⁹]; la logística satura a 0/1 exactos a partir de |Y| ≈ 37. λ ≤ 100 y δ ≤ 100:
+# por encima la forma ya no cambia en la práctica (saturación o LGD casi constante).
+SEVERIDAD_LIMITES = {
+    # nombre: (mínimo, máximo, mínimo_inclusivo)
+    "xi": (-20.0, 20.0, True),
+    "lam": (0.0, 100.0, False),
+    "gamma": (-10.0, 10.0, True),
+    "delta": (0.05, 100.0, True),
+}
+# Cola de simulaciones: además de los 2 hilos de cálculo, como máximo esta cantidad de simulaciones
+# en cola o ejecutándose a la vez (cada una retiene su cartera y reservará su vector de pérdidas).
+MAX_SIMULACIONES_ACTIVAS = 8
+# Cuerpo de las peticiones: el mayor es una carga CSV (≤ MAX_BYTES_CSV), más margen por el escapado JSON.
+MAX_BYTES_PETICION = 2 * MAX_BYTES_CSV + 64_000
+# Escenarios personalizados guardados
+MAX_ESCENARIOS_PERSONALIZADOS = 100
+
+# Escenarios base: CSV de referencia del informe (docs/escenarios).
+DIR_ESCENARIOS = Path(os.environ.get(
+    "CARTERA_ESCENARIOS_DIR", Path(__file__).resolve().parents[2] / "docs" / "escenarios"))

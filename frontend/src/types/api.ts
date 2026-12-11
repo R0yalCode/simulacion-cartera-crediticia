@@ -262,3 +262,67 @@ export interface Modelos {
   modelos: ModeloDescripcion[];
   supuestos: string[];
 }
+
+// Escenarios de simulación (base y personalizados) y límites de entrada ------------------------
+export type NivelRiesgo = "bajo" | "moderado" | "alto";
+
+/** Parámetros de una corrida sin la cartera. */
+export interface ParametrosSimulacion {
+  escenarios: number;
+  confianza: number;
+  semilla: number;
+  severidad: Severidad;
+}
+
+export interface ConfiguracionCorrida extends ParametrosSimulacion {
+  cartera_id: string;
+}
+
+export interface EscenarioBase {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  nivel_riesgo: NivelRiesgo;
+  cartera: {
+    tipo: "sintetica" | "csv";
+    nombre: string;
+    numero_creditos: number;
+    semilla: number | null;
+    archivo: string | null;
+  };
+  /** Valores del informe para mostrar; la cartera real la construye el backend. */
+  referencia: { ead_total: number; pd_ponderada: number; rho_media: number };
+  configuracion: ParametrosSimulacion;
+}
+
+export interface PreparacionEscenario {
+  escenario: EscenarioBase;
+  cartera: Cartera;
+  cartera_creada: boolean;
+  configuracion: ConfiguracionCorrida;
+}
+
+export interface EscenarioPersonalizado {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  configuracion: ConfiguracionCorrida;
+  creado: string;
+}
+
+export interface ReglaNumerica {
+  minimo: number | null;
+  maximo: number | null;
+  min_inclusivo: boolean;
+  max_inclusivo: boolean;
+  decimales: number | null;
+  entero: boolean;
+  permitidos: number[] | null;
+  rango: string;
+}
+
+export interface Limites {
+  variables: Record<string, ReglaNumerica>;
+  digitos_significativos_max: number;
+  longitud_literal_max: number;
+}
