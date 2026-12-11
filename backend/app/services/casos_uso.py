@@ -16,16 +16,21 @@ import numpy as np
 from app.config import (
     ALFA_SIGNIFICANCIA,
     CONFIANZA_DEFECTO,
+    CONFIANZAS_PERMITIDAS,
+    DIR_ESCENARIOS,
     INTERVALO_PROGRESO_SQLITE_S,
+    MAX_ESCENARIOS_PERSONALIZADOS,
+    MAX_SIMULACIONES_ACTIVAS,
     PUNTOS_ECDF,
     PUNTOS_HISTOGRAMA,
     SEVERIDAD_DEFECTO,
 )
 from app.domain.cartera import Cartera, Credito
+from app.domain.escenarios import ESCENARIOS_BASE, EscenarioBase, escenario_base
 from app.domain.modelo import ParametrosSeveridad
 from app.domain.sintetica import ETIQUETA_SINTETICA, generar_cartera_sintetica
 from app.errores import ConflictoError, ErrorDominio, NoEncontrado, SimulacionCancelada
-from app.repositories.almacen import Almacen
+from app.repositories.almacen import Almacen, ColaLlena
 from app.risk import metricas
 from app.services.cartera_csv import parsear_cartera_csv
 from app.simulation.cadencia import LimitadorCadencia
@@ -61,22 +66,21 @@ def obtener_cartera(almacen: Almacen, cartera_id: str) -> Cartera:
     return _cartera_desde_registro(reg)
 
 
+def _filas(creditos) -> list[dict]:
+    return [{"identificador": c.identificador, "ead": c.ead, "pd": c.pd, "rho": c.rho} for c in creditos]
+
+
 def crear_cartera_csv(almacen: Almacen, nombre: str, contenido_csv: str) -> dict:
     creditos = parsear_cartera_csv(contenido_csv)
     cartera_id = str(uuid.uuid4())
-    almacen.guardar_cartera(
-        cartera_id, nombre, "real", [{"identificador": c.identificador, "ead": c.ead, "pd": c.pd, "rho": c.rho} for c in creditos]
-    )
+    almacen.guardar_cartera(cartera_id, nombre, "real", _filas(creditos))
     return resumen_cartera(obtener_cartera(almacen, cartera_id))
 
 
 def crear_cartera_sintetica(almacen: Almacen, n: int, semilla: int) -> dict:
     cartera_id = str(uuid.uuid4())
     cartera = generar_cartera_sintetica(cartera_id, n, semilla)
-    almacen.guardar_cartera(
-        cartera_id, cartera.nombre, "sintetica",
-        [{"identificador": c.identificador, "ead": c.ead, "pd": c.pd, "rho": c.rho} for c in cartera.creditos],
-    )
+    almacen.guardar_cartera(cartera_id, cartera.nombre, "sintetica", _filas(cartera.creditos))
     return resumen_cartera(cartera)
 
 
@@ -123,8 +127,8 @@ def iniciar_simulacion(almacen: Almacen, cartera_id: str, escenarios: int, confi
                        severidad: dict, aceptar_advertencia_calidad: bool) -> dict:
     cartera = obtener_cartera(almacen, cartera_id)
     _severidad(severidad)  # valida parámetros antes de registrar nada
-    if not 0.0 < confianza < 1.0:
-        raise ErrorDominio("El nivel de confianza debe estar en (0, 1).")
+    if confianza not in CONFIANZAS_PERMITIDAS:
+        raise ErrorDominio("El nivel de confianza debe ser 0,95, 0,99 o 0,995.")
     validar_capacidad_generador(cartera.n, escenarios)  # antes de encolar: K = N·(1+2n) ≤ 2^32
 
     configuracion = {
@@ -158,14 +162,22 @@ def iniciar_simulacion(almacen: Almacen, cartera_id: str, escenarios: int, confi
             )
 
     sim_id = str(uuid.uuid4())
-    existente = almacen.insertar_simulacion_si_no_activa({
-        "id": sim_id,
-        "clave": clave,
-        "cartera_id": cartera_id,
-        "configuracion": {**configuracion, "cartera_nombre": cartera.nombre, "origen": cartera.origen},
-        "estado": "en_cola",
-        "advertencia_calidad": advertencia,
-    })
+    try:
+        existente = almacen.insertar_simulacion_si_no_activa({
+            "id": sim_id,
+            "clave": clave,
+            "cartera_id": cartera_id,
+            "configuracion": {**configuracion, "cartera_nombre": cartera.nombre, "origen": cartera.origen},
+            "estado": "en_cola",
+            "advertencia_calidad": advertencia,
+        }, max_activas=MAX_SIMULACIONES_ACTIVAS)
+    except ColaLlena as exc:
+        raise ConflictoError(
+            "cola_llena",
+            f"Hay {exc.activas} simulaciones en cola o ejecutándose (máximo {MAX_SIMULACIONES_ACTIVAS}). "
+            "Espere a que termine alguna o cancélela antes de lanzar otra.",
+            {"activas": exc.activas, "maximo": MAX_SIMULACIONES_ACTIVAS},
+        ) from None
     if existente is not None:  # otra petición idéntica se insertó mientras se validaba el generador
         raise ConflictoError(
             "simulacion_duplicada",
@@ -354,6 +366,92 @@ def resultados_simulacion(almacen: Almacen, sim_id: str) -> dict:
         raise ConflictoError("resultados_no_disponibles", f"La simulación está en estado '{sim['estado']}'.",
                              {"estado": sim["estado"], "progreso": sim["progreso"]})
     return {**_resumen_simulacion(sim), "resultado": sim["resultado"]}
+
+
+# Escenarios base y personalizados -------------------------------------------------
+def listar_escenarios_base() -> list[dict]:
+    return [e.a_dict() for e in ESCENARIOS_BASE]
+
+
+def _cartera_de_escenario(esc: EscenarioBase) -> tuple[str, str, str, list]:
+    """(id, nombre, origen, créditos) de la cartera del escenario, con los mecanismos reales.
+
+    El id es determinista (escenario + huella SHA-256 del contenido): si el CSV o el generador cambian,
+    se crea una cartera nueva en lugar de modificar la anterior.
+    """
+    spec = esc.cartera
+    if spec.tipo == "sintetica":
+        cartera = generar_cartera_sintetica("pendiente", spec.numero_creditos, spec.semilla)
+        creditos, origen = list(cartera.creditos), "sintetica"
+        nombre = f"{spec.nombre} · {cartera.nombre}"
+    elif spec.tipo == "csv":
+        ruta = DIR_ESCENARIOS / spec.archivo
+        try:
+            contenido = ruta.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ErrorDominio(
+                f"No se pudo leer el archivo de la cartera del escenario «{esc.nombre}» ({spec.archivo}): "
+                f"{exc.strerror or exc}."
+            ) from None
+        creditos, origen, nombre = parsear_cartera_csv(contenido), "real", spec.nombre
+    else:  # pragma: no cover - definición interna
+        raise ErrorDominio(f"Tipo de cartera de escenario desconocido: {spec.tipo}.")
+    if len(creditos) != spec.numero_creditos:
+        raise ErrorDominio(
+            f"La cartera del escenario «{esc.nombre}» tiene {len(creditos)} créditos y se esperaban "
+            f"{spec.numero_creditos}."
+        )
+    filas = _filas(creditos)
+    huella = hashlib.sha256(json.dumps([origen, filas], sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    return f"escenario-{esc.id}-{huella}", nombre, origen, filas
+
+
+def preparar_escenario(almacen: Almacen, escenario_id: str) -> dict:
+    """Garantiza que existe la cartera del escenario y devuelve la configuración completa a cargar.
+
+    No ejecuta la simulación. Idempotente: prepararlo de nuevo reutiliza la misma cartera.
+    """
+    esc = escenario_base(escenario_id)
+    if esc is None:
+        raise NoEncontrado(f"No existe el escenario {escenario_id}.")
+    cartera_id, nombre, origen, filas = _cartera_de_escenario(esc)
+    creada = almacen.guardar_cartera_si_no_existe(cartera_id, nombre, origen, filas)
+    cartera = obtener_cartera(almacen, cartera_id)
+    validar_capacidad_generador(cartera.n, esc.escenarios)
+    return {
+        "escenario": esc.a_dict(),
+        "cartera": resumen_cartera(cartera),
+        "cartera_creada": creada,
+        "configuracion": {"cartera_id": cartera_id, **esc.configuracion()},
+    }
+
+
+def listar_escenarios_personalizados(almacen: Almacen) -> list[dict]:
+    return almacen.listar_escenarios_personalizados()
+
+
+def crear_escenario_personalizado(almacen: Almacen, nombre: str, descripcion: str, configuracion: dict) -> dict:
+    """Guarda una configuración ya validada por el esquema; comprueba además cartera y capacidad."""
+    cartera = obtener_cartera(almacen, configuracion["cartera_id"])
+    validar_capacidad_generador(cartera.n, configuracion["escenarios"])
+    _severidad(configuracion["severidad"])
+    nombre = nombre.strip()
+    if not nombre:
+        raise ErrorDominio("El nombre del escenario no puede estar vacío.")
+    if any(e["nombre"].casefold() == nombre.casefold() for e in almacen.listar_escenarios_personalizados()):
+        raise ConflictoError("escenario_duplicado", f"Ya existe un escenario personalizado llamado «{nombre}».")
+    if nombre.casefold() in {e.nombre.casefold() for e in ESCENARIOS_BASE}:
+        raise ConflictoError("escenario_duplicado", "El nombre coincide con el de un escenario base protegido.")
+    esc = {"id": str(uuid.uuid4()), "nombre": nombre, "descripcion": descripcion.strip(), "configuracion": configuracion}
+    if not almacen.guardar_escenario_personalizado(esc, MAX_ESCENARIOS_PERSONALIZADOS):
+        raise ConflictoError("limite_escenarios",
+                             f"Se alcanzó el máximo de {MAX_ESCENARIOS_PERSONALIZADOS} escenarios personalizados.")
+    return next(e for e in almacen.listar_escenarios_personalizados() if e["id"] == esc["id"])
+
+
+def eliminar_escenario_personalizado(almacen: Almacen, esc_id: str) -> None:
+    if not almacen.eliminar_escenario_personalizado(esc_id):
+        raise NoEncontrado(f"No existe el escenario personalizado {esc_id}.")
 
 
 # Validación del generador -------------------------------------------------------

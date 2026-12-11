@@ -12,6 +12,14 @@ import numpy as np
 ESTADOS_ACTIVOS = ("en_cola", "ejecutando")
 
 
+class ColaLlena(RuntimeError):
+    """Se alcanzó el máximo de simulaciones en cola o ejecutándose."""
+
+    def __init__(self, activas: int):
+        super().__init__(activas)
+        self.activas = activas
+
+
 def _ahora() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -60,6 +68,13 @@ class Almacen:
                     creado TEXT NOT NULL,
                     actualizado TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS escenarios_personalizados (
+                    id TEXT PRIMARY KEY,
+                    nombre TEXT NOT NULL,
+                    descripcion TEXT NOT NULL,
+                    configuracion_json TEXT NOT NULL,
+                    creado TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS validaciones (
                     id TEXT PRIMARY KEY,
                     semilla INTEGER NOT NULL,
@@ -77,6 +92,19 @@ class Almacen:
                 "INSERT INTO carteras (id, nombre, origen, creditos_json, creado) VALUES (?, ?, ?, ?, ?)",
                 (cartera_id, nombre, origen, json.dumps(creditos), _ahora()),
             )
+
+    def guardar_cartera_si_no_existe(self, cartera_id: str, nombre: str, origen: str, creditos: list[dict]) -> bool:
+        """Inserta la cartera solo si su id no existe (atómico). Devuelve si la insertó.
+
+        Lo usan los escenarios base, cuyo id es determinista (escenario + huella del contenido): preparar
+        el mismo escenario varias veces reutiliza la cartera y nunca modifica una existente.
+        """
+        with self._conexion() as c:
+            cur = c.execute(
+                "INSERT OR IGNORE INTO carteras (id, nombre, origen, creditos_json, creado) VALUES (?, ?, ?, ?, ?)",
+                (cartera_id, nombre, origen, json.dumps(creditos), _ahora()),
+            )
+            return cur.rowcount == 1
 
     def obtener_cartera(self, cartera_id: str) -> dict | None:
         with self._conexion() as c:
@@ -104,12 +132,14 @@ class Almacen:
                 ),
             )
 
-    def insertar_simulacion_si_no_activa(self, sim: dict) -> dict | None:
+    def insertar_simulacion_si_no_activa(self, sim: dict, max_activas: int | None = None) -> dict | None:
         """Inserta la simulación solo si no hay otra activa con la misma clave, de forma atómica.
 
         Devuelve None si la insertó, o la simulación activa existente si no. La comprobación y la
         inserción se hacen bajo el mismo Lock y la misma transacción (ronda 3, B3): dos peticiones
         idénticas simultáneas no pueden crear dos simulaciones.
+        Con max_activas, lanza ColaLlena si ya hay esa cantidad de simulaciones en cola o ejecutándose
+        (comprobado bajo el mismo Lock, así que peticiones simultáneas no pueden superar el límite).
         """
         with self._conexion() as c:
             fila = c.execute(
@@ -118,6 +148,11 @@ class Almacen:
             ).fetchone()
             if fila is not None:
                 return _simulacion_dict(fila)
+            if max_activas is not None:
+                activas = c.execute(
+                    "SELECT COUNT(*) FROM simulaciones WHERE estado IN (?, ?)", ESTADOS_ACTIVOS).fetchone()[0]
+                if activas >= max_activas:
+                    raise ColaLlena(activas)
             c.execute(
                 """INSERT INTO simulaciones
                    (id, clave, cartera_id, configuracion_json, estado, progreso,
@@ -206,6 +241,28 @@ class Almacen:
         ruta = self.ruta_perdidas(sim_id)
         return np.load(ruta) if ruta.exists() else None
 
+    # Escenarios personalizados -----------------------------------------------------
+    def guardar_escenario_personalizado(self, esc: dict, maximo: int) -> bool:
+        """Inserta el escenario si no se ha alcanzado `maximo` (atómico). Devuelve si lo insertó."""
+        with self._conexion() as c:
+            if c.execute("SELECT COUNT(*) FROM escenarios_personalizados").fetchone()[0] >= maximo:
+                return False
+            c.execute(
+                "INSERT INTO escenarios_personalizados (id, nombre, descripcion, configuracion_json, creado) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (esc["id"], esc["nombre"], esc["descripcion"], json.dumps(esc["configuracion"]), _ahora()),
+            )
+            return True
+
+    def listar_escenarios_personalizados(self) -> list[dict]:
+        with self._conexion() as c:
+            filas = c.execute("SELECT * FROM escenarios_personalizados ORDER BY creado DESC, nombre").fetchall()
+        return [_escenario_dict(f) for f in filas]
+
+    def eliminar_escenario_personalizado(self, esc_id: str) -> bool:
+        with self._conexion() as c:
+            return c.execute("DELETE FROM escenarios_personalizados WHERE id = ?", (esc_id,)).rowcount == 1
+
     # Validaciones --------------------------------------------------------------
     def guardar_validacion(self, val_id: str, semilla: int, muestra: int, resultado: dict) -> None:
         with self._conexion() as c:
@@ -213,6 +270,16 @@ class Almacen:
                 "INSERT INTO validaciones (id, semilla, muestra, resultado_json, creado) VALUES (?, ?, ?, ?, ?)",
                 (val_id, semilla, muestra, json.dumps(resultado), _ahora()),
             )
+
+
+def _escenario_dict(fila: sqlite3.Row) -> dict:
+    return {
+        "id": fila["id"],
+        "nombre": fila["nombre"],
+        "descripcion": fila["descripcion"],
+        "configuracion": json.loads(fila["configuracion_json"]),
+        "creado": fila["creado"],
+    }
 
 
 def _cartera_dict(fila: sqlite3.Row) -> dict:

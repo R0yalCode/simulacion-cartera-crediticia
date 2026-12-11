@@ -4,15 +4,27 @@ import asyncio
 import json
 import time
 
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response, StreamingResponse
 
-from app.api.schemas import CargaCSV, CreacionSintetica, SimulacionIn, ValidacionIn
+from app.api.schemas import CargaCSV, CreacionSintetica, EscenarioPersonalizadoIn, SimulacionIn, ValidacionIn
 from app.config import ALFA_SIGNIFICANCIA, CONFIANZA_DEFECTO, SEVERIDAD_DEFECTO, SEMILLA_DEFECTO
 from app.domain import modelo as dm
 from app.services import casos_uso as cu
+from app.validation.entradas import limites_publicos, verificar_literales_json
 
-router = APIRouter(prefix="/api/v1")
+
+async def _verificar_numeros(request: Request) -> None:
+    """Examina el texto original de cada número del cuerpo JSON antes de que se convierta a float.
+
+    json.loads acepta NaN/Infinity y redondea en silencio literales como 0.999999999999999999 → 1.0;
+    esta comprobación los rechaza (422 con el campo concreto) antes de la validación de Pydantic.
+    """
+    if request.method in ("POST", "PUT", "PATCH"):
+        verificar_literales_json(await request.body())
+
+
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(_verificar_numeros)])
 
 
 def _almacen(request: Request):
@@ -150,6 +162,39 @@ def resultados(sim_id: str, request: Request):
 @router.get("/simulations/{sim_id}/expected-loss-check")
 def validar_perdida_esperada(sim_id: str, request: Request):
     return cu.validacion_perdida_esperada(_almacen(request), sim_id)
+
+
+# Escenarios -------------------------------------------------------------------------
+@router.get("/scenarios")
+def escenarios_base():
+    return cu.listar_escenarios_base()
+
+
+@router.post("/scenarios/{escenario_id}/prepare")
+def preparar_escenario(escenario_id: str, request: Request):
+    return cu.preparar_escenario(_almacen(request), escenario_id)
+
+
+@router.get("/scenarios/custom")
+def escenarios_personalizados(request: Request):
+    return cu.listar_escenarios_personalizados(_almacen(request))
+
+
+@router.post("/scenarios/custom", status_code=201)
+def crear_escenario_personalizado(cuerpo: EscenarioPersonalizadoIn, request: Request):
+    return cu.crear_escenario_personalizado(
+        _almacen(request), cuerpo.nombre, cuerpo.descripcion, cuerpo.configuracion.model_dump())
+
+
+@router.delete("/scenarios/custom/{esc_id}", status_code=204)
+def eliminar_escenario_personalizado(esc_id: str, request: Request):
+    cu.eliminar_escenario_personalizado(_almacen(request), esc_id)
+    return Response(status_code=204)
+
+
+@router.get("/limits")
+def limites():
+    return limites_publicos()
 
 
 # Modelos (documentación viva con los valores de configuración) --------------------

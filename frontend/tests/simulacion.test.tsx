@@ -12,7 +12,11 @@ vi.mock("../src/services/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/services/api")>();
   return {
     ...real,
-    api: { listarCarteras: vi.fn(), iniciarSimulacion: vi.fn(), obtenerSimulacion: vi.fn() },
+    api: {
+      listarCarteras: vi.fn(), iniciarSimulacion: vi.fn(), obtenerSimulacion: vi.fn(),
+      // Escenarios y límites (añadidos con la sección «Escenarios de simulación»).
+      listarEscenarios: vi.fn(), listarPersonalizados: vi.fn(), limites: vi.fn(),
+    },
   };
 });
 
@@ -20,6 +24,9 @@ const mockApi = api as unknown as {
   listarCarteras: ReturnType<typeof vi.fn>;
   iniciarSimulacion: ReturnType<typeof vi.fn>;
   obtenerSimulacion: ReturnType<typeof vi.fn>;
+  listarEscenarios: ReturnType<typeof vi.fn>;
+  listarPersonalizados: ReturnType<typeof vi.fn>;
+  limites: ReturnType<typeof vi.fn>;
 };
 
 const CARTERA: Cartera = {
@@ -53,6 +60,9 @@ describe("SimulacionPage (caracterización de main 9ff375b)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mockApi.listarCarteras.mockResolvedValue([CARTERA]);
+    mockApi.listarEscenarios.mockResolvedValue([]);
+    mockApi.listarPersonalizados.mockResolvedValue([]);
+    mockApi.limites.mockRejectedValue(new Error("sin conexión"));  // usa los límites locales
   });
 
   it("selecciona la primera cartera y envía la configuración por defecto", async () => {

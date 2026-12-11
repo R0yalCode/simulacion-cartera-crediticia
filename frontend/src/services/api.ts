@@ -1,6 +1,11 @@
 import type {
   Cartera,
+  ConfiguracionCorrida,
   CreditosPagina,
+  EscenarioBase,
+  EscenarioPersonalizado,
+  Limites,
+  PreparacionEscenario,
   ErrorApi,
   Modelos,
   ProgresoSimulacion,
@@ -68,6 +73,22 @@ export const api = {
   progreso: (id: string) => peticion<ProgresoSimulacion>(`/simulations/${id}/progress`),
   cancelar: (id: string) => peticion<Simulacion>(`/simulations/${id}/cancel`, { method: "POST" }),
   urlStream: (id: string) => `${BASE}/simulations/${encodeURIComponent(id)}/stream`,
+
+  // Escenarios: el backend define los escenarios base y construye sus carteras (no hay datos locales).
+  listarEscenarios: () => peticion<EscenarioBase[]>("/scenarios"),
+  prepararEscenario: (id: string) =>
+    peticion<PreparacionEscenario>(`/scenarios/${encodeURIComponent(id)}/prepare`, { method: "POST" }),
+  listarPersonalizados: () => peticion<EscenarioPersonalizado[]>("/scenarios/custom"),
+  guardarPersonalizado: (nombre: string, descripcion: string, configuracion: ConfiguracionCorrida) =>
+    peticion<EscenarioPersonalizado>("/scenarios/custom", json({ nombre, descripcion, configuracion })),
+  eliminarPersonalizado: async (id: string) => {
+    const r = await fetch(`${BASE}/scenarios/custom/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!r.ok) {
+      const cuerpo = await r.json().catch(() => null);
+      throw new ApiError(r.status, cuerpo ?? { codigo: "error_red", mensaje: `Error HTTP ${r.status}` });
+    }
+  },
+  limites: () => peticion<Limites>("/limits"),
 
   modelos: () => peticion<Modelos>("/models"),
   validar: (semilla: number, muestra: number) =>

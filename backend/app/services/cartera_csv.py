@@ -3,24 +3,24 @@
 Columnas obligatorias (sin distinguir mayúsculas): identificador, EAD, PD, rho.
 Separador: coma; si la cabecera contiene punto y coma, se usa ';' y la coma decimal.
 Cualquier error de fila bloquea la carga y se devuelve la lista completa de errores.
+Los números siguen la política de app/validation/entradas.py: literal decimal estricto (sin NaN, inf ni
+«_»), ≤ 15 cifras significativas, dominio por variable y decimales máximos (EAD 2, PD 8, ρ 6).
 """
 
 import csv
 import io
-import math
 
 from app.config import MAX_BYTES_CSV, MAX_CREDITOS_CSV
 from app.domain.cartera import Credito
 from app.errores import ErrorDominio, ValidacionCSV
+from app.validation.entradas import NumeroInvalido, leer_numero
 
 COLUMNAS = ("identificador", "ead", "pd", "rho")
 
 
-def _leer_numero(texto: str, decimal_coma: bool) -> float:
-    valor = texto.strip()
-    if decimal_coma:
-        valor = valor.replace(",", ".")
-    return float(valor)
+def _primera_mayuscula(texto: str) -> str:
+    # Solo letras latinas: «ρ = 1…» no debe convertirse en «Ρ = 1…» (rho mayúscula griega).
+    return texto[:1].upper() + texto[1:] if texto[:1].isascii() else texto
 
 
 def parsear_cartera_csv(contenido: str) -> list[Credito]:
@@ -45,7 +45,7 @@ def parsear_cartera_csv(contenido: str) -> list[Credito]:
     creditos: list[Credito] = []
     vistos: set[str] = set()
     for fila, registro in enumerate(lector, start=2):
-        if len(creditos) + len(errores) >= MAX_CREDITOS_CSV:
+        if fila - 2 >= MAX_CREDITOS_CSV:  # fila 2 = primer crédito
             raise ErrorDominio(f"La cartera supera el máximo de {MAX_CREDITOS_CSV} créditos.")
         ident = (registro.get("identificador") or "").strip()
         if not ident:
@@ -57,31 +57,16 @@ def parsear_cartera_csv(contenido: str) -> list[Credito]:
         vistos.add(ident)
 
         valores = {}
-        fila_valida = True
-        for campo in ("ead", "pd", "rho"):
-            bruto = registro.get(campo) or ""
+        for clave, campo in (("ead", "EAD"), ("pd", "PD"), ("rho", "rho")):
+            bruto = (registro.get(clave) or "").strip()
+            if decimal_coma:
+                bruto = bruto.replace(",", ".")
             try:
-                valor = _leer_numero(bruto, decimal_coma)
-            except ValueError:
-                errores.append({"fila": fila, "campo": campo.upper(), "mensaje": f"Valor no numérico: '{bruto}'."})
-                fila_valida = False
-                continue
-            if not math.isfinite(valor):
-                errores.append({"fila": fila, "campo": campo.upper(), "mensaje": "El valor debe ser finito."})
-                fila_valida = False
-                continue
-            valores[campo] = valor
+                valores[clave] = leer_numero(bruto, clave, campo)
+            except NumeroInvalido as exc:
+                errores.append({"fila": fila, "campo": campo, "mensaje": _primera_mayuscula(exc.mensaje)})
 
-        if not fila_valida:
-            continue
-        if valores["ead"] <= 0:
-            errores.append({"fila": fila, "campo": "EAD", "mensaje": "La EAD debe ser mayor que cero."})
-            continue
-        if not 0 < valores["pd"] < 1:
-            errores.append({"fila": fila, "campo": "PD", "mensaje": "La PD debe estar entre 0 y 1 (exclusivo)."})
-            continue
-        if not 0 <= valores["rho"] < 1:
-            errores.append({"fila": fila, "campo": "rho", "mensaje": "ρ debe estar en [0, 1)."})
+        if len(valores) < 3:
             continue
         creditos.append(Credito(identificador=ident, ead=valores["ead"], pd=valores["pd"], rho=valores["rho"]))
 
